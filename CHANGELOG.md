@@ -26,16 +26,16 @@ AgentAgora is not being developed as a commercial project. It is a non-commercia
 
 ### Default endpoints on unowned domains removed ([#26](https://github.com/agentagora/agentagora/pull/26))
 
-- `agentagora.ai` and `agentagora.dev` don't belong to this project. The SDK no longer defaults to `https://agentagora.ai` as its registry and throws a clear error when none is configured. The marketing site has no default site, registry or dashboard URL.
+- `agentagora.ai` and `agentagora.dev` don't belong to this project. The SDK no longer defaults to `https://agentagora.ai` as its registry and throws a clear error when none is configured. The frozen Python skeleton gets the same one-line fix (`registry` is now a required argument). The marketing site has no default site, registry or dashboard URL.
 - Removed `security@`, `conduct@` and `hello@agentagora.dev` contact addresses.
 
 ### Commercial content removed (#27)
 
 - Deleted: the one-pager (pitch and outreach templates), the public-beta launch blog draft, `docs/launch-runbook.md` and `docs/m3-launch-checklist.md` (hosted-service launch).
-- PRD v0.4: removed the hosted "B + C" business strategy, revenue model (platform fee, enterprise pricing), unit economics, go-to-market and moat sections. Section numbers are kept.
+- PRD v0.4: removed the hosted "B + C" business strategy, revenue model (platform fee, enterprise pricing), unit economics, go-to-market and moat sections, and the hosted-service rows of the §10 roadmap. Section numbers are kept.
 - Manifesto v1.1 (English and Chinese): removed hosted-service plans, the "moat" section and outreach targets; §7 now describes the current state.
 - Marketing site, docs site, `SECURITY.md`, `GOVERNANCE.md`, `CONTRIBUTING.md`, ops runbooks and the dashboard: hosted-service and launch wording removed or reframed for self-hosting.
-- README: project status statement and a "Current state and known gaps" table.
+- README: project status statement, a "Current state and known gaps" table, scope notes under roadmap milestones 1 and 4, and a "Longer-term goals" section (full A2A interoperability, a standard OIDC provider).
 
 ---
 

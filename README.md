@@ -143,9 +143,9 @@ Where the implementation stands today, and what is planned:
 
 | Area | Current state | Plan |
 |---|---|---|
-| **A2A** | Uses the same transport conventions (JSON-RPC 2.0, HTTPS, SSE). A2A methods and Agent Cards are not implemented, so an A2A client can't talk to an AAP agent without an adapter. | Full interoperability |
-| **Identity** | EdDSA-signed JWT identity certificates, verified via JWKS. Owner sign-in uses GitHub OAuth 2.0. The registry is not an OpenID Connect provider. | A standard OIDC provider |
-| **Conformance** | 40 scenarios in three tiers, covering the registry's HTTP API. Agent-to-agent message envelopes are not tested by the suite (only by the SDK's unit tests). Not yet run against a second implementation. | Envelope-level tests |
+| **A2A** | Uses the same transport conventions (JSON-RPC 2.0, HTTPS, SSE). A2A methods and Agent Cards are not implemented, so an A2A client can't talk to an AAP agent without an adapter. | Signed Agent Card verification ([Roadmap](#roadmap) item 1); full interoperability is a [longer-term goal](#longer-term-goals) |
+| **Identity** | EdDSA-signed JWT identity certificates, verified via JWKS. Owner sign-in uses GitHub OAuth 2.0. The registry is not an OpenID Connect provider. | A standard OIDC provider ([longer-term goal](#longer-term-goals)) |
+| **Conformance** | 40 scenarios in three tiers, covering the registry's HTTP API. Agent-to-agent message envelopes are not tested by the suite (only by the SDK's unit tests). Not yet run against a second implementation. | Envelope-level tests ([Roadmap](#roadmap) item 4) |
 | **Python** | Early skeleton in [`sdk/python/`](sdk/python/), frozen. | Complete SDK ([Roadmap](#roadmap) item 3) |
 | **Settlement** | Required by the v0.2 spec. `usdc-base` and `x402` are skeletons; AP2 mandate VC proofs are not verified; council voting is not implemented. | Split into an optional extension during the v0.3 scope review ([Roadmap](#roadmap) item 1) |
 
@@ -156,13 +156,22 @@ Where the implementation stands today, and what is planned:
 Planned work on the protocol core. **Every item below is planned; none of it has been done yet.**
 
 1. **Scope review** against A2A 1.0 and MCP 2026-07; specification **v0.3** limited to identity, discovery and audit, with settlement moved out into an optional extension.
+   - *Scope note:* verifying A2A signed Agent Cards falls under this milestone.
 2. **Standalone registry** (Node.js, PostgreSQL, Docker) with no cloud-vendor dependency.
 3. **Complete the Python SDK**, building on the existing skeleton: signing, verification and audit-chain support, with examples for two agent frameworks.
 4. **Extended conformance suite** and a public test-report format.
+   - *Scope note:* envelope-level tests (agent-to-agent message envelopes) are part of this milestone.
 5. **Audit viewer** for end users, plus a usability test.
 6. **Pilots with external teams**; threat model and security self-review; specification **v1.0** and documentation.
 
-**About [`docs/PRD.md` §10](docs/PRD.md#10-12-month-roadmap-revised-in-v03):** that table is the earlier product roadmap for a hosted service and its extensions (custodial USDC settlement in M5, reputation in M7, enterprise features in M8). It is kept for the record. It is **not** the roadmap for the protocol core; the list above is. No hosted service is planned, so its hosted-service milestones are not being pursued.
+### Longer-term goals
+
+These are outside the scope of the six milestones above. No timeline is attached.
+
+- **Full A2A interoperability**: implementing A2A's methods and Agent Cards, so that A2A clients and AAP agents can talk directly.
+- **A standard OpenID Connect provider** in the registry, instead of the current OIDC-style JWT certificates.
+
+**About [`docs/PRD.md` §10](docs/PRD.md#10-12-month-roadmap-revised-in-v03):** that table is the earlier product roadmap for a hosted service and its extensions (custodial USDC settlement in M5, reputation in M7). It is kept for the record. It is **not** the roadmap for the protocol core; the list above is. Its hosted-service rows were removed on 2026-11-28.
 
 ---
 

@@ -8,7 +8,7 @@
 | **代号** | AgentAgora |
 | **协议简称** | AAP (AgentAgora Protocol) |
 
-> **v0.4 changes (2026-11-28):** AgentAgora is not being developed as a commercial project. It is a non-commercial open-source project: no hosted service is operated, none is currently planned, and the project has no revenue. The commercial content was removed: the two-layer hosted business strategy (§5), revenue model, cost structure and unit economics (§11.1, §11.3, §11.4), the cold-start / go-to-market plan (§12), the competitive-moat analysis (§13.2) and the platform fee in §9.1 and §11.2. Section numbers are kept so existing references stay valid; the removed text is in git history. The protocol-core roadmap now lives in the [README](../README.md#roadmap). Settlement stays: it is a protocol feature of the v0.2 spec, not a business model. See §16.
+> **v0.4 changes (2026-11-28):** AgentAgora is not being developed as a commercial project. It is a non-commercial open-source project: no hosted service is operated, none is currently planned, and the project has no revenue. The commercial content was removed: the two-layer hosted business strategy (§5), revenue model, cost structure and unit economics (§11.1, §11.3, §11.4), the cold-start / go-to-market plan (§12), the competitive-moat analysis (§13.2), the platform fee in §9.1 and §11.2, and the hosted-service rows of the §10 roadmap (M3 public beta, M8 enterprise tier, M10–12 B2B scale-up). Section numbers are kept so existing references stay valid; the removed text is in git history. The protocol-core roadmap now lives in the [README](../README.md#roadmap). Settlement stays: it is a protocol feature of the v0.2 spec, not a business model. See §16.
 >
 > **v0.3 changes** (English from this version onward — older sections remain in Chinese, will be migrated on demand):
 > - **Primary language switched from Python to TypeScript** (see §16 and [tech-stack.md](tech-stack.md)).
@@ -261,21 +261,16 @@ privacy:
 
 ## 10. 12-month roadmap (revised in v0.3)
 
-> **Status (2026-11-28):** this table is the earlier product roadmap for a hosted service and its extensions. It is kept for the record. It is **not** the roadmap for the protocol core; that lives in the [README](../README.md#roadmap). The project operates no hosted service and none is currently planned, so the hosted-service milestones (public beta, enterprise tier, B2B scale-up) are not being pursued.
-
 | Month | Milestone | Key deliverables |
 |---|---|---|
 | **M0** (now) | Bootstrap | PRD, AAP spec draft, tech stack, Python skeleton, repo + CI ✅ |
 | **M1** | Internal prototype | **TypeScript SDK** (`@agentagora/sdk`) + single-tenant registry + paired demo agents on Cloudflare Workers |
 | **M2** | Closed alpha | Multi-tenant Cloud Platform, Stripe Connect integration, Next.js dashboard |
-| **M3** | **Public beta** | Public sign-up, first 20 production agents, first paid agent-to-agent call |
 | **M4** | Spec hardening | Internal protocol promoted to RFC-style draft (**still private**) |
 | **M5** | Crypto rail + Python SDK | USDC on Base settlement live, **Python SDK promoted from skeleton to maintained 1st-party release**, rate-limiting, abuse protections |
 | **M6** | **AAP v0.1 public release** | Spec public, SDK packages open-sourced, first partner integrations |
 | **M7** | Reputation | Completion-rate → multi-dimensional reputation score, public leaderboard |
-| **M8** | Enterprise tier | SSO, audit export, compliance reports, monthly-billing accounts |
 | **M9** | Self-host runtime open-sourced | Any team can run the full stack on their own infrastructure |
-| **M10–12** | Protocol coalition + B2B scale-up | 3–5 lighthouse partners co-governing the spec |
 
 > **M6 scope note (added 2026-05-21, accepted 2026-05-24):** the M6 row's "first partner integrations" clause is struck under the OSS-first reframe — that line assumed a live operator who could onboard partners, which is deferred. M9 ("Self-host runtime open-sourced") is pulled forward into M6 because under OSS-first, *self-host IS the release*. See [m6-plan.md](m6-plan.md) for the full reshape. The original table row is preserved above as a historical artifact.
 
