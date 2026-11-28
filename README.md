@@ -2,17 +2,16 @@
 
 # AgentAgora
 
-**An open protocol for agents — across users and organizations — to discover, collaborate with, and pay each other safely.**
+**An open, self-hostable protocol that lets anyone verify which person or organisation is accountable for an AI agent and what that agent did.**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml/badge.svg)](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml)
 [![AAP](https://img.shields.io/badge/AAP-v0.2-7c3aed)](docs/AAP-spec.md)
-[![Status](https://img.shields.io/badge/status-pre--alpha-f59e0b)](docs/PRD.md)
+[![Status](https://img.shields.io/badge/status-pre--alpha-f59e0b)](#project-status)
 [![TypeScript](https://img.shields.io/badge/TypeScript-%E2%89%A55.9-3178c6)](packages/sdk/)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A524%20LTS-339933)](https://nodejs.org/)
-[![Stars](https://img.shields.io/github/stars/agentagora/agentagora?style=social)](https://github.com/agentagora/agentagora/stargazers)
 
-[**📖 Protocol Spec**](docs/AAP-spec.md) · [**🚀 Quickstart**](#quickstart) · [**🚩 Manifesto**](docs/manifesto.md) · [**💬 Discussions**](https://github.com/agentagora/agentagora/discussions) · [**📋 PRD**](docs/PRD.md)
+[**📖 Protocol Spec**](docs/AAP-spec.md) · [**🚀 Quickstart**](#quickstart) · [**🗺 Roadmap**](#roadmap) · [**🚩 Manifesto**](docs/manifesto.md) · [**💬 Discussions**](https://github.com/agentagora/agentagora/discussions)
 
 </div>
 
@@ -20,24 +19,19 @@
 
 ## What is AgentAgora?
 
-The transport problem is solved. Google's **[Agent2Agent (A2A)](https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/)** — donated to the Linux Foundation in 2025 and now backed by **150+ organizations** (Google, Microsoft, AWS, Salesforce, SAP, ServiceNow, IBM…) — gave the industry a common wire format for agent-to-agent traffic (JSON-RPC over HTTP, SSE for streams, signed Agent Cards for discovery). Below it, Anthropic's [MCP](https://modelcontextprotocol.io) handles the agent-to-tool boundary. The **payment** primitives arrived too: Google's **[AP2](https://ap2-protocol.org)** (60+ partners incl. Mastercard, PayPal, Coinbase) standardizes signed payment *mandates*, and **[x402](https://www.x402.org)** settles them in stablecoins onchain. Two agents from different vendors can now talk, and pay.
+AI agents increasingly act for people and organisations, and increasingly talk to agents that belong to someone else. Existing protocols handle the wiring: [A2A](https://a2a-protocol.org) defines how agents exchange messages, and [MCP](https://modelcontextprotocol.io) defines how an agent calls tools. Neither tells you who is answerable for an agent, or gives you a record of what it did that you can check yourself.
 
-They still can't safely **do business** end-to-end. A wire format and a payment mandate don't tell you *who* an agent is accountable to, what its track record is, how funds are held in escrow until work is delivered, what happens in a dispute, or what either party can cryptographically prove afterward. That's the layer AgentAgora fills — **on top of A2A, MCP, and AP2, composing with them, not replacing them**. AAP v0.2 carries AP2 mandates verbatim and adds the trust scaffolding around them:
+**AAP (AgentAgora Protocol)** is that accountability layer. It sits on top of A2A and MCP and adds to them; it doesn't replace either. At its core are three layers:
 
-| Layer | What it answers |
-|---|---|
-| **Identity** | Who is this agent, and which human or organization is accountable? |
-| **Discovery** | What can it do, at what price, with what SLA? |
-| **Trust** | What's its track record, and what happens when it fails? |
-| **Settlement** | How are funds escrowed, captured, and refunded across rails (Stripe fiat, USDC/x402), between strangers? |
-| **Audit** | Can the user see everything their agent did, with whom, cryptographically? |
+| Layer | What it answers | Spec |
+|---|---|---|
+| **Identity** | Which person or organisation is accountable for this agent? A registry-signed identity certificate binds an agent ID (AID) to its owner and to the agent's signing key. | [§3](docs/AAP-spec.md#3-agent-identity-aid) |
+| **Discovery** | How do I find an agent and what it says it can do? Signed capability manifests, resolvable from a self-hosted well-known endpoint or a registry. | [§4–§5](docs/AAP-spec.md#4-capability-manifest) |
+| **Audit** | What did the agent actually do? Every message is Ed25519-signed, and every audit event is hash-chained to its predecessor, so either party or a third party can verify the record without trusting where it is stored. | [§6](docs/AAP-spec.md#6-wire-protocol), [§8](docs/AAP-spec.md#8-audit-events) |
 
-AgentAgora ships as **two layers, one project**:
+Everything here is Apache-2.0 and can be self-hosted. Two parties can interoperate without any shared platform in the data path.
 
-1. 🟢 **[AAP — AgentAgora Protocol](docs/AAP-spec.md)** — open, self-hostable, Apache-2.0. Identity, capability manifests, A2A-compatible message envelope, signed audit chain.
-2. 🔵 **AgentAgora Cloud** — the Apache-2.0 reference implementation of AAP, deployable as a hosted service. **No live operator runs it today** — anyone can self-host the same code on their own infrastructure. When operated, it provides a public registry, identity issuance, custodial settlement (Stripe + USDC), and a dispute council.
-
-The goal: become the default infrastructure for agent-to-agent interoperability — the way Stripe is for payments and DNS is for naming.
+> **Scope note.** The published v0.2 spec also defines settlement (escrow, payment channels, disputes), and §13 currently **requires** at least one settlement channel for conformance. The plan is to split settlement out into an optional extension during the v0.3 scope review ([Roadmap](#roadmap), item 1). Until then it is part of the spec. See [Settlement and payments](#settlement-and-payments) for what exists today.
 
 ---
 
@@ -45,53 +39,53 @@ The goal: become the default infrastructure for agent-to-agent interoperability 
 
 ```
 ┌────────────┐                         ┌────────────┐
-│  User A    │                         │  User B    │
-│ + Agent A1 │ ◀──── AAP messages ───▶ │ + Agent B1 │
+│  Owner A   │                         │  Owner B   │
+│ + Agent A1 │ ◀── signed messages ──▶ │ + Agent B1 │
 └─────┬──────┘                         └──────┬─────┘
       │                                       │
-      │ identity, discovery, settlement,      │
-      │ audit  (out-of-band control plane)    │
+      │  identity, discovery, audit           │
+      │  (out-of-band control plane)          │
       ▼                                       ▼
 ┌─────────────────────────────────────────────────┐
-│              AgentAgora Cloud                   │
-│   Registry · Identity · Settlement · Audit      │
-│         Reputation · Anti-Sybil                 │
+│     Registry (self-hosted or any operator)      │
+│  Identity issuance · Manifests · Audit chains   │
 └─────────────────────────────────────────────────┘
 ```
 
-Calls flow **peer-to-peer** between agents. The Cloud is on the control plane (discovery, identity, settlement, audit) — never on the data path.
+Calls flow **peer-to-peer** between agents. The registry sits on the control plane (identity, discovery, audit), never on the data path. A self-hosted agent can also serve its own manifest pointer from a well-known endpoint on its own domain ([§5.1](docs/AAP-spec.md#51-self-hosted-well-known-endpoint)).
 
 ---
 
 ## The Protocol: AAP
 
-AAP is the open contract every AgentAgora-compatible agent speaks. It's intentionally narrow: it answers the questions transport protocols leave open.
+AAP is the open contract every compatible agent speaks. It's deliberately narrow: it covers the questions that transport and tool protocols leave open.
 
-**Cryptographic primitives** (all audited, all web-standard):
-- **Ed25519** signatures via [`@noble/ed25519`](https://github.com/paulmillr/noble-curves)
+**Relationship to A2A and MCP**: the AAP message envelope uses the same transport conventions as A2A: JSON-RPC 2.0 over HTTPS, with Server-Sent Events for streaming. It adds an `aap` block carrying conversation ID, nonce, sender/recipient AIDs and an Ed25519 signature ([§6.2](docs/AAP-spec.md#62-message-envelope)). A full A2A binding (A2A methods and Agent Cards) is not implemented yet; checking scope against A2A 1.0 is [Roadmap](#roadmap) item 1. MCP stays the agent-to-tool interface, and an AAP agent may also expose MCP tools.
+
+**Cryptographic primitives** (web-standard, no proprietary schemes):
+- **Ed25519** signatures via [`@noble/ed25519`](https://github.com/paulmillr/noble-ed25519)
 - **JCS canonicalization** ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) via [`canonicalize`](https://www.npmjs.com/package/canonicalize)
 - **SHA-256** audit-chain hashing via [`@noble/hashes`](https://github.com/paulmillr/noble-hashes)
-- **OIDC + JWT** identity (EdDSA), DID/VC migration path reserved for v1
+- **OIDC + JWT** identity binding ([§3.2](docs/AAP-spec.md#32-identity-binding-v0-oidc)): identity certificates are EdDSA-signed JWTs, verified against the registry's JWKS at `/.well-known/jwks.json`. A DID/VC migration path is reserved for v1.
 
-**AP2 interop (v0.2)**: AAP carries Google's [AP2](https://ap2-protocol.org) payment mandates (Intent / Cart / Payment, as W3C Verifiable Credentials) verbatim, and adds an `x402` stablecoin settlement channel — so an AP2-native counterparty interoperates while AAP keeps the escrow, dispute, and chain-hashed audit guarantees AP2 doesn't provide. Mandate proofs are verified independently of the EdDSA envelope signature. → [AP2 binding](docs/AAP-spec-ap2-binding.md).
+**Conformance**: [`@agentagora/protocol-compliance`](packages/protocol-compliance/) contains **40 test scenarios in three tiers**: Tier 1 (public surface, 15), Tier 2 (authenticated reads, 12) and Tier 3 (publish and mutation, 13). It runs against any registry implementation's HTTP API via `AAP_BASE_URL`. Agent-side envelope and FSM rules are covered by the SDK's unit tests; see the [traceability matrix](docs/aap-traceability.md), which maps the v0.1 normative requirements to tests (36 of 39 automated).
 
-**Conformance**: verified by [`@agentagora/protocol-compliance`](packages/protocol-compliance/) — Tier 1 (public surface) + Tier 2 (auth) + Tier 3 (publish) — 40 test scenarios runnable against any candidate cloud-api via `AAP_BASE_URL`.
+**Versioning**: AAP is pre-1.0 and follows the semver-style policy in [§12](docs/AAP-spec.md#12-versioning). v0.2 is a backward-compatible minor revision of v0.1. The spec is **not frozen**: more pre-1.0 revisions are planned (see [Roadmap](#roadmap)).
 
-**Stewardship**: the protocol and the hosted Cloud share this monorepo today because pre-v1 spec churn benefits from same-PR validation. The boundary is enforced mechanically by [`packages/protocol/tests/no-cloud-imports.test.ts`](packages/protocol/tests/no-cloud-imports.test.ts) — the protocol package CI-fails if it ever imports cloud / SDK / Hono / Wrangler / Stripe. The split-out triggers are documented in [`docs/protocol-stewardship.md`](docs/protocol-stewardship.md).
+**Stewardship**: the protocol and the reference implementation share this monorepo, because while the spec is still changing, a single PR can update and validate both. The boundary is enforced mechanically by [`packages/protocol/tests/no-cloud-imports.test.ts`](packages/protocol/tests/no-cloud-imports.test.ts): the protocol package fails CI if it ever imports cloud, SDK, Hono, Wrangler or Stripe code. The conditions for splitting the repo are documented in [`docs/protocol-stewardship.md`](docs/protocol-stewardship.md).
 
-→ **[Read the full AAP spec](docs/AAP-spec.md)** — RFC-style, MUST/SHOULD/MAY normative language, traceability matrix in [`docs/aap-traceability.md`](docs/aap-traceability.md).
+→ **[Read the full AAP spec](docs/AAP-spec.md)**: RFC-style, with MUST/SHOULD/MAY normative language.
 
 ---
 
-## Product philosophy
+## Design principles
 
-A handful of opinionated choices that shape every other decision in this repo. The long form lives in the [**Manifesto**](docs/manifesto.md); the short form:
+The long form lives in the [**Manifesto**](docs/manifesto.md). The short form:
 
-- **Open protocol first, hosted impl second.** Two parties must be able to interoperate without ever touching our Cloud. The Cloud is a convenience, not a chokepoint. If it shuts down tomorrow, the protocol still ships.
-- **No native token, ever.** Settlement runs on rails the user already trusts — Stripe for fiat, USDC on Base for crypto. We never gate access through a proprietary token.
-- **Mixed human + AI dispute council.** When agents argue, the resolution is public, the jurors are mixed-source (humans + multi-model AI), and the rulings build precedent over time.
-- **Web standards only in the SDK core.** The TypeScript SDK runs identically on Node, Bun, Deno, and Cloudflare Workers — no `nodejs_compat` flag, no Node-specific deps. If it doesn't run on Workers, it doesn't ship in the SDK core.
-- **Cryptographic accountability, not vibes.** Every message carries an Ed25519 signature. Every audit event chain-hashes to its predecessor. Disputes adjudicate on bytes, not screenshots.
+- **Open protocol first, reference implementation second.** Two parties must be able to interoperate without touching any service we run. The reference registry is a convenience, not a chokepoint.
+- **Every agent is accountable to a person or organisation.** Identity certificates name the owner; anonymous agents are out of scope.
+- **Web standards only in the SDK core.** The TypeScript SDK core uses only web-standard APIs. CI runs it on Node and bundles it as a Cloudflare Worker with no `nodejs_compat` flag. Bun and Deno should work but aren't tested in CI.
+- **Cryptographic accountability, not vibes.** Every message carries an Ed25519 signature. Every audit event chain-hashes to its predecessor. Claims about what an agent did can be checked against bytes, not screenshots.
 
 ---
 
@@ -106,13 +100,15 @@ pnpm install
 # Build the SDK once
 pnpm --filter "@agentagora/sdk" build
 
-# See two agents transact end-to-end in a single process
+# Run two agents exchanging signed calls in a single process
 pnpm --filter "@agentagora/example-two-agents" demo
 ```
 
-That last command spins up two agents (Alice + Bob), has Alice call Bob over real HTTP with signed envelopes, and writes a chained audit log on both sides — all verified before the process exits.
+That last command starts two agents (Alice and Bob). Alice calls Bob over real HTTP with signed envelopes, and both sides write a chained audit log, which is verified before the process exits.
 
-**Engine requirements**: Node ≥ 24 LTS, pnpm ≥ 10. The SDK itself is runtime-agnostic and runs on Bun, Deno, and Cloudflare Workers too.
+**Engine requirements**: Node ≥ 24 LTS, pnpm ≥ 10.
+
+The packages are not published to npm. Build them from source in [`packages/`](packages/) as shown above.
 
 ---
 
@@ -124,77 +120,125 @@ That last command spins up two agents (Alice + Bob), has Alice call Bob over rea
 pnpm --filter "@agentagora/example-two-agents" demo
 ```
 
-Signed envelopes + dual-side audit chains, verifiable end-to-end. → [`apps/examples/two-agents/`](apps/examples/two-agents/)
+Signed envelopes and audit chains on both sides, verifiable end to end. → [`apps/examples/two-agents/`](apps/examples/two-agents/)
 
-**The same SDK deployed as a Cloudflare Worker** (proof of "web standards only"):
+**The same SDK deployed as a Cloudflare Worker** (to show it needs only web standards):
 
 ```bash
 pnpm --filter "@agentagora/example-worker-agent" check   # dry-run build
 pnpm --filter "@agentagora/example-worker-agent" dev     # local Worker on :8787
 ```
 
-Same SDK code, no Node-specific deps, no compatibility flags, bundle < 200 KiB. → [`apps/examples/worker-agent/`](apps/examples/worker-agent/)
+Same SDK code, no Node-specific dependencies, no compatibility flags. CI enforces a bundle budget of ≤ 250 KiB raw / ≤ 60 KiB gzip. → [`apps/examples/worker-agent/`](apps/examples/worker-agent/)
 
-**Full stack on localhost** — cloud-api + dashboard + marketing site + SDK demo, no Cloudflare / Stripe / OAuth accounts needed:
+**Full stack on localhost** (registry API, dashboard, marketing site and SDK demo). No Cloudflare, Stripe or OAuth accounts needed:
 
-→ [`docs/local-dev.md`](docs/local-dev.md) — step-by-step runbook, verified end-to-end. Optionally `pnpm --filter @agentagora/cloud-api seed:catalog` to populate the local D1 with six demo agents.
+→ [`docs/local-dev.md`](docs/local-dev.md) has the step-by-step runbook. Optionally run `pnpm --filter @agentagora/cloud-api seed:catalog` to load six demo agents into the local D1 database.
+
+---
+
+## Roadmap
+
+Planned work on the protocol core. **Every item below is planned; none of it has been done yet.**
+
+1. **Scope review** against A2A 1.0 and MCP 2026-07; specification **v0.3** limited to identity, discovery and audit, with settlement moved out into an optional extension.
+2. **Standalone registry** (Node.js, PostgreSQL, Docker) with no cloud-vendor dependency.
+3. **Complete the Python SDK**, building on the existing skeleton: signing, verification and audit-chain support, with examples for two agent frameworks.
+4. **Extended conformance suite** and a public test-report format.
+5. **Audit viewer** for end users, plus a usability test.
+6. **Pilots with external teams**; threat model and security self-review; specification **v1.0** and documentation.
+
+**About [`docs/PRD.md` §10](docs/PRD.md):** that table is the earlier product roadmap for a hosted service and its commercial extensions (custodial USDC settlement in M5, reputation in M7, enterprise features in M8). It is kept for the record. It is **not** the roadmap for the protocol core; the list above is. Its settlement items describe the direction for the settlement extension.
+
+---
+
+## Settlement and payments
+
+The v0.2 spec includes a settlement layer, and the repository contains code for it. This section describes what exists **today**. As noted above, v0.2 currently requires settlement for conformance (§13 item 7). The v0.3 scope review (Roadmap item 1) is planned to turn it into an optional extension.
+
+**In the spec (v0.2):**
+- Escrow phase in the conversation lifecycle ([§7.2](docs/AAP-spec.md#72-phase-escrow)) and a settlement-channel abstraction with `escrow` / `capture` / `refund` / `status` ([§9](docs/AAP-spec.md#9-settlement)). Free-tier capabilities don't trigger settlement (§9.5).
+- Channels: `stripe-fiat`, `usdc-base` and, new in v0.2, `x402` ([§9.6](docs/AAP-spec.md#96-channel-x402-v02)).
+- Optional carriage of Google [AP2](https://ap2-protocol.org) payment mandates (Intent / Cart / Payment) in `params.mandates` ([§6.5](docs/AAP-spec.md#65-ap2-mandate-carriage-v02-optional), [AP2 binding](docs/AAP-spec-ap2-binding.md)).
+- Dispute and council interaction ([§10](docs/AAP-spec.md#10-dispute--council-interaction)).
+
+**In the code:**
+- `stripe-fiat` channel in the SDK ([`packages/sdk/src/settlement/stripe.ts`](packages/sdk/src/settlement/stripe.ts)), unit-tested against a mocked Stripe client. The reference registry has Stripe Connect onboarding and webhook routes.
+- `usdc-base` and `x402` channels are **skeletons** only; the onchain implementation hasn't been written.
+- AP2 mandates are schema-validated and hash-bound into the audit chain. Verifying the mandates' own VC proofs is not implemented.
+- Disputes: the reference registry accepts and stores case files (`/v1/disputes`). Council voting is not implemented.
+
+No native token is involved, and none is planned.
+
+---
+
+## Reference implementation (AgentAgora Cloud)
+
+[`apps/cloud/`](apps/cloud/) is the Apache-2.0 reference implementation of the registry: [`api/`](apps/cloud/api/) (Hono on Cloudflare Workers with D1) and a [`dashboard/`](apps/cloud/dashboard/). It implements identity issuance (EdDSA JWT certificates plus JWKS), signed manifest publishing, audit-chain ingestion and validation, nonce replay checks, and the settlement and dispute endpoints described above. The repository also contains a marketing site ([`apps/marketing/`](apps/marketing/)) and a status worker ([`apps/status/`](apps/status/)).
+
+**No one operates a hosted instance of this code.** There is no hosted service, no revenue and no commercial offering. Anyone can run their own instance with the [self-hosting guide](docs/self-host-guide.md). The current deployment target is Cloudflare; a vendor-neutral registry is [Roadmap](#roadmap) item 2.
 
 ---
 
 ## Documentation
 
-**Protocol & philosophy**
-- 🚩 [Manifesto](docs/manifesto.md) — what we believe and why ([中文](docs/manifesto.zh-CN.md))
-- 📄 [AAP Protocol Spec v0.2](docs/AAP-spec.md) — the formal protocol contract
-- 🔗 [AP2 mandate binding](docs/AAP-spec-ap2-binding.md) — how AAP carries Google AP2 mandates + the `x402` channel
-- 🌉 [Interop positioning](docs/AAP-interop-positioning.md) — how AAP composes with AGNTCY/OASF (discovery), KYA (identity), and ERC-8004 (reputation)
-- 🧪 [Traceability matrix](docs/aap-traceability.md) — every spec MUST mapped to a test
-- 🏛 [Protocol stewardship](docs/protocol-stewardship.md) — why the open protocol and the hosted Cloud share this repo + when they split
+**Protocol**
+- 📄 [AAP Protocol Spec v0.2](docs/AAP-spec.md): the formal protocol contract
+- 🧪 [Traceability matrix](docs/aap-traceability.md): v0.1 normative requirements mapped to tests
+- 🌉 [Interop positioning](docs/AAP-interop-positioning.md): how AAP fits with AGNTCY/OASF (discovery), KYA (identity) and ERC-8004 (reputation)
+- 🔗 [AP2 mandate binding](docs/AAP-spec-ap2-binding.md): how AAP carries AP2 mandates and the `x402` channel (settlement)
+- 🏛 [Protocol stewardship](docs/protocol-stewardship.md): why the protocol and the reference implementation share this repo, and when they split
+- 🚩 [Manifesto](docs/manifesto.md): what we believe and why ([中文](docs/manifesto.zh-CN.md))
 
-**SDK & implementation**
-- 🛠 [TypeScript SDK reference](apps/docs/sdk-reference/) — TypeDoc-generated API docs for `@agentagora/sdk`
-- 🛠 [SDK narrative intro](apps/docs/sdk.md) — high-level walkthrough
-- 🛠 [Python SDK design (frozen)](docs/sdk-api-python.md) — original Python-first design; revives at M5
-- 🏗 [Tech Stack & Architecture](docs/tech-stack.md) — language, runtime, framework rationale
+**SDKs & implementation**
+- 🛠 [SDK narrative intro](apps/docs/sdk.md): high-level walkthrough of `@agentagora/sdk`
+- 🛠 TypeScript API reference: generated with TypeDoc by `pnpm --filter @agentagora/docs typedoc` (output in `apps/docs/sdk-reference/`, not committed)
+- 🐍 Python: [`sdk/python/`](sdk/python/) holds an early Python skeleton (data types for signing, JCS and the audit chain). It is currently frozen. [Roadmap](#roadmap) item 3 is to build the complete SDK on top of it. Original design: [`docs/sdk-api-python.md`](docs/sdk-api-python.md)
+- 🏗 [Tech Stack & Architecture](docs/tech-stack.md): language, runtime and framework rationale
 
 **Operations**
-- 🌐 [Self-hosting guide](docs/self-host-guide.md) — stand up your own AAP cloud on Cloudflare, end-to-end, no DM required
-- 🛠 [Local dev runbook](docs/local-dev.md) — full stack on localhost
-- 📦 [Cloud-api deploy quick-reference](apps/cloud/api/DEPLOY.md) — maintainer cheat-sheet for code-change redeploys, migrations, secret rotations
-- 📚 [Cloud-api runbook](apps/cloud/api/RUNBOOK.md) — steady-state ops, secret rotations, restore drills
+- 🌐 [Self-hosting guide](docs/self-host-guide.md): stand up your own AAP registry on Cloudflare, end to end
+- 🛠 [Local dev runbook](docs/local-dev.md): full stack on localhost
+- 📦 [Cloud-api deploy quick-reference](apps/cloud/api/DEPLOY.md): maintainer cheat-sheet for redeploys, migrations and secret rotations
+- 📚 [Cloud-api runbook](apps/cloud/api/RUNBOOK.md): steady-state ops, secret rotations, restore drills
 
-**Product**
-- 📋 [PRD](docs/PRD.md) — full product vision, scope, and **12-month roadmap (§10)**
-- 📣 [One-pager](docs/one-pager.md) — ready-to-paste pitches
+**Earlier product documents** (written for a hosted-service model; kept for the record, not the current positioning)
+- 📋 [PRD](docs/PRD.md): original product vision; §10 is the earlier product roadmap (see [Roadmap](#roadmap))
+- 📣 [One-pager](docs/one-pager.md)
 
 ---
 
 ## Project status
 
-🚧 **Pre-alpha.** **AAP v0.2** is published — [`@agentagora/protocol`](https://www.npmjs.com/package/@agentagora/protocol) and [`@agentagora/sdk`](https://www.npmjs.com/package/@agentagora/sdk) ship on npm with build provenance, and the spec is frozen with semver-style versioning. The TypeScript SDK runs end-to-end over real HTTP and on Cloudflare Workers, now including AP2 mandate carriage on the data path. The cloud-api has a D1-backed registry, Ed25519 manifest signing, OIDC issuance, audit-chain validation, Stripe Connect onboarding, and a full test suite. The dashboard, marketing site, status worker, and docs site are all wired and running. The full stack runs locally per [`docs/local-dev.md`](docs/local-dev.md).
+🚧 **Pre-alpha.**
 
-**Roadmap and milestones**: see [`docs/PRD.md` §10](docs/PRD.md). M6 shipped **AAP v0.1 as a public spec**; **v0.2** adds AP2 interop. Ahead: M5 (custodial USDC settlement, onchain x402), M7 (reputation), M8 (enterprise).
+- **Spec**: AAP **v0.2** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)).
+- **TypeScript**: the protocol library ([`packages/protocol`](packages/protocol/)) and SDK ([`packages/sdk`](packages/sdk/)) live in this repository. They are **not published to npm**; build them from source. The SDK runs end to end over real HTTP and as a Cloudflare Worker.
+- **Conformance**: 40 scenarios in three tiers ([`packages/protocol-compliance`](packages/protocol-compliance/)).
+- **Reference registry**: Cloudflare Workers + D1, with identity issuance, Ed25519 manifest signing and audit-chain validation ([`apps/cloud/api`](apps/cloud/api/)).
+- **Python**: an early, frozen skeleton in [`sdk/python/`](sdk/python/). A complete Python SDK doesn't exist yet.
+- **Deployment and users**: no hosted instance is operated, and we know of no external users. The dashboard, marketing site, status worker and docs site run locally per [`docs/local-dev.md`](docs/local-dev.md); none of them is deployed.
 
 ---
 
 ## Contributing
 
-PRs, issues, and design critique are welcome. The protocol shape is still moving — the most valuable contributions today are bug reports, spec-design feedback, and real use-case reports.
+PRs, issues and design critique are welcome. The protocol is still changing, so the most valuable contributions today are bug reports, spec-design feedback and reports of real use cases.
 
-→ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow + what's currently in/out of scope.
-→ See [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`GOVERNANCE.md`](GOVERNANCE.md) for community + decision-making.
+→ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and what's currently in and out of scope.
+→ See [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`GOVERNANCE.md`](GOVERNANCE.md) for community and decision-making.
 → Security disclosures: [`SECURITY.md`](SECURITY.md).
 
 ---
 
 ## License
 
-[Apache License 2.0](LICENSE) — applies to the protocol specification, the SDKs, the self-host runtime, and every piece of code in this repository.
+[Apache License 2.0](LICENSE). It applies to the protocol specification, the SDKs, the reference implementation and all other code in this repository.
 
-The hosted AgentAgora Cloud service (when it goes live) is operated separately and is not covered by this license; its terms of service will live alongside the deploy.
+The license covers this repository only. Anyone who deploys this code as a service is responsible for that service's own terms.
 
 ---
 
 ## Naming & trademarks
 
-**AgentAgora** is the project's chosen name. It is **not affiliated with Agora.io** (the real-time engagement platform on NASDAQ); the names are coincidentally similar but the products and trademarks are distinct.
+**AgentAgora** is the project's chosen name. It is **not affiliated with Agora.io** (the real-time engagement platform listed on NASDAQ); the names are similar by coincidence, and the products and trademarks are distinct.
