@@ -37,6 +37,14 @@ AgentAgora is not being developed as a commercial project. It is a non-commercia
 - Marketing site, docs site, `SECURITY.md`, `GOVERNANCE.md`, `CONTRIBUTING.md`, ops runbooks and the dashboard: hosted-service and launch wording removed or reframed for self-hosting.
 - README: project status statement, a "Current state and known gaps" table, scope notes under roadmap milestones 1 and 4, and a "Longer-term goals" section (full A2A interoperability, a standard OIDC provider).
 
+### AAP spec v0.2.1, editorial patch (#27)
+
+- Editorial only, a PATCH under maintainer decision G.1; no normative requirement changes, and the wire `version` field stays `0.2`.
+- §3.2: the `iss` example `https://agentagora.ai` is replaced with the RFC 2606 reserved `https://registry.example.com`.
+- §3.1: the text is unchanged; a non-normative editorial note says no one currently operates a public `agentagora` registry.
+- §13.1: the stale "M10+" milestone reference for federation is removed. The same reference is removed from the compliance suite README, the traceability matrix, `docs/m4-plan.md` and `docs/maintainer-tasks.md`.
+- README badge and spec-version references in the README and manifesto updated to v0.2.1.
+
 ---
 
 ## [2026-05-24] — M6 AAP v0.1 public release

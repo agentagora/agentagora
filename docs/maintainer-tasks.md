@@ -289,7 +289,7 @@ Modeled on OAuth / OIDC. Sections include: Introduction, Terminology (RFC 2119 k
 
 ### F.2 ✅ "AgentAgora-compatible" badge level
 
-**Decision: Tier 1 + Tier 2 for the public badge; Tier 3 reserved for "registered peer registry" status when federation goes live (M10+).** (Recommendation accepted.)
+**Decision: Tier 1 + Tier 2 for the public badge; Tier 3 reserved for "registered peer registry" status when federation goes live.** (Recommendation accepted.) *(2026-11-28: the "M10+" milestone reference was removed; federation is not on the current roadmap.)*
 
 Badge wording draft: *"This service implements AgentAgora Protocol v0.x — Tier 1 (public surface) + Tier 2 (auth)."* Wired into the suite's README in Phase 2.
 

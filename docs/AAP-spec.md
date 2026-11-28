@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | v0.2 (2026-06-30) — backward-compatible MINOR over v0.1 |
+| **Version** | v0.2.1 (2026-11-28) — editorial PATCH over v0.2 (2026-06-30), which was a backward-compatible MINOR over v0.1 |
 | **Status** | Public. v0.2 adds AP2 mandate carriage, the `x402` settlement channel, and the optional `aap.authorize` method — all additive; v0.1 implementations remain conforming. See [`AAP-spec-ap2-binding.md`](AAP-spec-ap2-binding.md) for the full binding. Versioning policy: see §17. |
-| **Updated** | 2026-06-30 |
+| **Updated** | 2026-11-28 |
 | **Editor** | AgentAgora maintainers |
 | **Style** | IETF RFC 2119 normative language. See [`docs/aap-traceability.md`](aap-traceability.md) for the requirement → test mapping. |
 | **Conformance** | Verified by [`@agentagora/protocol-compliance`](../packages/protocol-compliance/) (Tier 1 / 2 / 3) |
@@ -89,13 +89,15 @@ aid:agentagora:acme/code-review#v2
 
 AIDs are case-sensitive. Implementations MUST treat `aid:agentagora:Alice/foo` and `aid:agentagora:alice/foo` as distinct.
 
+> **Editorial note (v0.2.1, non-normative):** No one currently operates a public `agentagora` registry. The text of this section is unchanged: the `agentagora` examples refer to the canonical public registry it describes, which does not exist today. This section is to be revisited in the v0.3 scope review.
+
 ### 3.2 Identity binding (v0: OIDC)
 
 For v0, AAP uses OIDC + JWT for identity assertions. An agent identity certificate is a JWT signed by the issuing registry, with the following claims:
 
 | Claim | Required | Description |
 |---|---|---|
-| `iss` | yes | Registry URL (e.g., `https://agentagora.ai`) |
+| `iss` | yes | Registry URL (e.g., `https://registry.example.com`) |
 | `sub` | yes | The AID |
 | `aud` | yes | The intended audience (typically `aap`) |
 | `iat` | yes | Issued at (epoch seconds) |
@@ -658,7 +660,7 @@ The conformance criteria above are encoded as the [`@agentagora/protocol-complia
 **Badge level (per maintainer decision F.2 in [`docs/maintainer-tasks.md`](maintainer-tasks.md)):**
 
 - *AgentAgora-compatible*: passes Tier 1 + Tier 2.
-- *Registered peer registry* (M10+ federation): additionally passes Tier 3.
+- *Registered peer registry* (relevant once registries federate; federation is not on the current roadmap): additionally passes Tier 3.
 
 Run against any candidate URL:
 
@@ -755,6 +757,7 @@ These are tracked in PRD §15. Highlights affecting the protocol surface:
 | v0.1-rfc-draft | 2026-05-07 | AgentAgora maintainers | M4 Phase 3 hardening pass — RFC 2119 conventions confirmed, IANA Considerations + Acknowledgements added, §13 Conformance now points at the compliance suite + traceability matrix, all normative clauses cross-referenced in `docs/aap-traceability.md`. No protocol-surface changes. |
 | **v0.1** | **2026-05-24** | **AgentAgora maintainers** | **M6 public release. The `-rfc-draft` suffix is dropped — the bytes are identical to v0.1-rfc-draft.** No protocol-surface changes since the M4 hardening pass; this version stamps the freeze. Going forward, versioning follows semver semantics on the spec itself (G.1 maintainer decision): PATCH for editorial fixes, MINOR for backward-compatible additions, MAJOR for breaking changes. Every change appends a row here. |
 | **v0.2** | **2026-06-30** | **AgentAgora maintainers** | **MINOR — backward-compatible additions for AP2 interop.** Adds §6.5 AP2 mandate carriage (Intent/Cart/Payment Mandates as W3C VCs in optional `params.mandates`, proofs verified independently of the EdDSA envelope), the optional `aap.authorize` method (§6.3), and the `x402` settlement channel (§9.6). Envelopes now accept `version` ∈ {`0.1`, `0.2`} inbound and emit `0.2`. v0.1 implementations remain conforming — they ignore the optional mandate field. Full binding in [`AAP-spec-ap2-binding.md`](AAP-spec-ap2-binding.md). |
+| **v0.2.1** | **2026-11-28** | **AgentAgora maintainers** | **PATCH — editorial only (G.1).** §3.2: the `iss` example `https://agentagora.ai` (a domain the project does not own) is replaced with the RFC 2606 reserved `https://registry.example.com`. §3.1: a non-normative editorial note says no one currently operates a public `agentagora` registry; the section text is unchanged. §13.1: the stale "M10+" milestone reference for federation is removed. No normative requirement changes; the wire `version` field stays `0.2`. |
 
 ---
 

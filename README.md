@@ -6,7 +6,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml/badge.svg)](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml)
-[![AAP](https://img.shields.io/badge/AAP-v0.2-7c3aed)](docs/AAP-spec.md)
+[![AAP](https://img.shields.io/badge/AAP-v0.2.1-7c3aed)](docs/AAP-spec.md)
 [![Status](https://img.shields.io/badge/status-pre--alpha-f59e0b)](#project-status)
 [![TypeScript](https://img.shields.io/badge/TypeScript-%E2%89%A55.9-3178c6)](packages/sdk/)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A524%20LTS-339933)](https://nodejs.org/)
@@ -70,7 +70,7 @@ AAP is the open contract every compatible agent speaks. It's deliberately narrow
 
 **Conformance**: [`@agentagora/protocol-compliance`](packages/protocol-compliance/) contains **40 test scenarios in three tiers**: Tier 1 (public surface, 15), Tier 2 (authenticated reads, 12) and Tier 3 (publish and mutation, 13). It runs against any registry implementation's HTTP API via `AAP_BASE_URL`. Agent-side envelope and FSM rules are covered by the SDK's unit tests; see the [traceability matrix](docs/aap-traceability.md), which maps the v0.1 normative requirements to tests (36 of 39 automated).
 
-**Versioning**: AAP is pre-1.0 and follows the semver-style policy in [§12](docs/AAP-spec.md#12-versioning). v0.2 is a backward-compatible minor revision of v0.1. The spec is **not frozen**: more pre-1.0 revisions are planned (see [Roadmap](#roadmap)).
+**Versioning**: AAP is pre-1.0 and follows the semver-style policy in [§12](docs/AAP-spec.md#12-versioning). The current revision is v0.2.1, an editorial patch of v0.2; v0.2 was a backward-compatible minor revision of v0.1. The spec is **not frozen**: more pre-1.0 revisions are planned (see [Roadmap](#roadmap)).
 
 **Stewardship**: the protocol and the reference implementation share this monorepo, because while the spec is still changing, a single PR can update and validate both. The boundary is enforced mechanically by [`packages/protocol/tests/no-cloud-imports.test.ts`](packages/protocol/tests/no-cloud-imports.test.ts): the protocol package fails CI if it ever imports cloud, SDK, Hono, Wrangler or Stripe code. The conditions for splitting the repo are documented in [`docs/protocol-stewardship.md`](docs/protocol-stewardship.md).
 
@@ -206,7 +206,7 @@ No native token is involved, and none is planned.
 ## Documentation
 
 **Protocol**
-- 📄 [AAP Protocol Spec v0.2](docs/AAP-spec.md): the formal protocol contract
+- 📄 [AAP Protocol Spec v0.2.1](docs/AAP-spec.md): the formal protocol contract
 - 🧪 [Traceability matrix](docs/aap-traceability.md): v0.1 normative requirements mapped to tests
 - 🌉 [Interop positioning](docs/AAP-interop-positioning.md): how AAP fits with AGNTCY/OASF (discovery), KYA (identity) and ERC-8004 (reputation)
 - 🔗 [AP2 mandate binding](docs/AAP-spec-ap2-binding.md): how AAP carries AP2 mandates and the `x402` channel (settlement)
@@ -236,7 +236,7 @@ No native token is involved, and none is planned.
 
 AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. The project has no revenue. Anyone can self-host the reference implementation.
 
-- **Spec**: AAP **v0.2** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)).
+- **Spec**: AAP **v0.2.1** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)).
 - **TypeScript**: the protocol library ([`packages/protocol`](packages/protocol/)) and SDK ([`packages/sdk`](packages/sdk/)) live in this repository. They are **not published to npm**; build them from source. The SDK runs end to end over real HTTP and as a Cloudflare Worker.
 - **Conformance**: 40 scenarios in three tiers ([`packages/protocol-compliance`](packages/protocol-compliance/)).
 - **Reference registry**: Cloudflare Workers + D1, with identity issuance, Ed25519 manifest signing and audit-chain validation ([`apps/cloud/api`](apps/cloud/api/)).
