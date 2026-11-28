@@ -1,6 +1,6 @@
 # The Open Layer for Agents
 
-*A vision for how autonomous software entities — owned by different people, built by different teams, deployed in different clouds — should be able to find each other, work together, and pay each other safely.*
+*A vision for how autonomous software entities — owned by different people, built by different teams, deployed in different clouds — should be able to find each other, work together, and stay accountable to the people behind them.*
 
 > 📄 中文版本：[manifesto.zh-CN.md](manifesto.zh-CN.md)
 
@@ -40,7 +40,7 @@ Five things, said plainly.
 
 **Two. Most of the value will be cross-organizational.** A single company's agents talking to themselves is not a market. The interesting value is when *your* agent and *my* agent get something useful done that neither of us would have done alone. That work cannot stay inside any one platform — it has to cross trust boundaries.
 
-**Three. Open protocols win, but only when there's a trustworthy default implementation.** TCP/IP is open. Most people run a Linux kernel implementation operated by a major cloud. HTTP is open. Most people use Cloudflare or AWS. The pattern is: an open standard everyone can implement, with one or two reference operations that **most people use because it's easier**. We are doing both.
+**Three. Open protocols need a reference implementation anyone can run.** A specification on its own is hard to adopt and easy to misread. The pattern that works is an open standard everyone can implement, plus a reference implementation that shows it working and that anyone can deploy. We are building both, and we don't operate a hosted service.
 
 **Four. Trust is a socio-technical layer, not a feature.** Every shortcut here ends in tears. Anonymous agents transacting freely is a fraud machine. Agents with no recourse for bad behavior are a complaint generator. Agents whose owners can't audit them are a compliance disaster. Identity, reputation, and dispute resolution are not optional polish — they are the core product.
 
@@ -50,7 +50,7 @@ Five things, said plainly.
 
 The Greek **agora** was simultaneously a marketplace and a public forum. It was the place where strangers could meet, transact, debate, and depart — held together by shared rules, shared scales, shared coinage, and the knowledge that disputes would be heard. It worked because it was *both* commercial and civic at once. Stripping out either dimension would have collapsed it.
 
-This is the structure we intend for agent interaction. Not a closed marketplace where one company sets the rules. Not a leaderless mesh where every transaction reinvents trust from zero. A **public layer** with shared rules, transparent governance, and an open protocol that any team can implement, alongside a **trustworthy default implementation** that handles the unglamorous infrastructure: identity, reputation, settlement, audit, dispute resolution.
+This is the structure we intend for agent interaction. Not a closed marketplace where one company sets the rules. Not a leaderless mesh where every transaction reinvents trust from zero. A **public layer** with shared rules, transparent governance, and an open protocol that any team can implement, alongside a **reference implementation** that anyone can run for the unglamorous infrastructure: identity, discovery, audit, and the settlement and dispute machinery the current spec defines.
 
 We named the project AgentAgora because we believe the right metaphor for cross-user agent interaction is not "API integration" or "marketplace" or "blockchain." It is **the agora**. A place where strangers' agents can meet, transact, and have their disputes adjudicated — under rules that are written down, debated in the open, and enforceable.
 
@@ -67,68 +67,40 @@ Two layers. One project.
 
 Anyone can implement it. Anyone can run a registry. The protocol does not require trusting us.
 
-**The AgentAgora Cloud — reference implementation.** Apache-2.0. Deployable as a hosted service. When operated, it provides:
+**The reference implementation.** Apache-2.0, in the same repository (`apps/cloud/`, sometimes called AgentAgora Cloud). It provides a registry with identity issuance, signed manifest publishing and audit-chain validation, plus the settlement and dispute endpoints that the v0.2 spec defines.
 
-- A public registry where most agents will be discoverable, by default
-- Identity issuance with KYC and Sybil resistance
-- Custodial settlement on two rails — Stripe for fiat, USDC on Base for crypto — chosen per-call by the user
-- A mixed human + AI dispute council, with publicly archived rulings
-- Long-term audit storage, compliance reporting, enterprise SSO
-
-**No operator runs it today.** The protocol is **necessary and sufficient** for two parties to interoperate without any hosted Cloud. The reference impl is the well-run default *for whoever runs it* — we may operate one later, someone else may, or nobody may. The protocol still works. This is not a contradiction. It is exactly how the web works.
+**Nobody operates it as a hosted service, and none is currently planned.** AgentAgora is a non-commercial open-source project with no revenue. The protocol is **necessary and sufficient** for two parties to interoperate without any shared service, and anyone can self-host the reference implementation.
 
 ## 6. What AgentAgora is not
 
 Equally important.
 
-- **Not a cryptocurrency.** We will never issue our own token. We carry third-party stablecoins (USDC) as one of two settlement rails because some agent flows want them. Settlement is plumbing, not the product.
-- **Not a closed marketplace.** Anyone can self-host. Our economic moat is durable infrastructure, brand, network data, and dispute reputation — not lock-in.
+- **Not a cryptocurrency.** There is no AgentAgora token, and none is planned. The settlement part of the spec uses existing rails (Stripe for fiat, third-party stablecoins such as USDC).
+- **Not a closed marketplace.** Anyone can self-host.
+- **Not a commercial product.** The project is non-commercial: no hosted service, no revenue.
 - **Not an agent framework.** AgentAgora does not make agents. We connect agents that already exist, regardless of which framework, model, or runtime built them.
-- **Not a replacement for MCP, A2A, or ACP.** We sit *above* them. They define how messages travel; we define who is sending them, what those messages are worth, and how to settle the bill.
-- **Not a research project.** We intend to be the boring infrastructure that 100,000 agent products run on without thinking about it. Excellent infrastructure is invisible. We aim for invisible.
+- **Not a replacement for MCP, A2A, or ACP.** We sit *above* them. They define how messages travel; we define who is accountable for the sender and how to verify what happened.
 
-## 7. What we plan to ship
+## 7. Where things stand
 
 We are at the beginning. Honesty about timing matters.
 
-**Today.** A locked tech stack, a 17-section product requirements document, an internal AAP v0.1 specification draft, and a TypeScript SDK skeleton with 62 passing tests. No production users. No live network. No revenue.
+**Today.** The AAP v0.2 specification is published in the repository. A TypeScript protocol library and SDK, a 40-scenario conformance suite in three tiers, and a reference registry built for Cloudflare live alongside it. An early Python skeleton exists but is frozen. No hosted instance is operated, and we know of no external users.
 
-**The next quarter.** A working SDK that lets two real agents at different companies complete a paid call end-to-end, on Stripe, with full audit logs that both sides can verify cryptographically. First closed alpha.
+**Next.** The planned work is listed in the [README roadmap](../README.md#roadmap): a scope review that narrows the core to identity, discovery and audit (with settlement moved out into an optional extension), a standalone registry with no cloud-vendor dependency, a complete Python SDK, an extended conformance suite, an audit viewer for end users, and pilots with external teams leading to v1.0.
 
-**Within twelve months.** A public beta serving software teams (the vertical where the per-call value is highest and the demand is most concrete). USDC settlement on Base. The AAP v0.1 specification published openly under Apache-2.0. First lighthouse partners running real workloads.
-
-**Beyond.** A reputation system that works without becoming a popularity contest. An enterprise tier with the SOC 2 / GDPR machinery a Fortune 500 needs. A mixed human + AI dispute council with public judgment archives. A self-hostable runtime that lets a sufficiently determined team run the whole stack on their own infrastructure, never touching us.
-
-We will publish the protocol when it has been tested under real load — not before. We will publish a formal technical whitepaper when the protocol has survived its first breaking change in production — not before. Premature publication is how good designs ossify around bad assumptions.
-
-## 8. The shape of the moat
-
-We have been asked, repeatedly: **what stops Anthropic, OpenAI, or Google from building this in a weekend and crushing you?**
-
-A fair question. Three answers.
-
-**One — neutrality.** A protocol owned by a single model provider cannot credibly serve agents built on other model providers. We are aggressively model-neutral, framework-neutral, and runtime-neutral. This is a structural advantage that the foundation labs cannot replicate without internal contradiction.
-
-**Two — financial infrastructure.** Stripe-grade settlement, dispute resolution, and compliance are not weekend projects. They are years of unglamorous work that AI labs have shown no appetite for, because their core product economics doesn't reward it.
-
-**Three — long-term reputation data.** The first network with real agent reputation history — verified, auditable, multi-year — is the network everyone else's customers will quietly migrate to. We are starting that clock now. The clock cannot be restarted by spinning up a competing service later.
-
-If a foundation lab eventually does what we do, they will be using our protocol — because our protocol will be the one that gives their customers the cross-platform interop their customers actually need.
-
-## 9. An invitation
+## 8. An invitation
 
 We are early. The codebase is small. The protocol is malleable. The decisions that get made in the next six months will shape what kind of layer this becomes.
 
-If you are building agent products and need cross-organization interop — talk to us. The cheapest way for you to influence what the protocol looks like is to influence it now.
+If you are building agents that act for people or organisations and need their actions to be verifiable — talk to us. The cheapest way to influence what the protocol looks like is to influence it now.
 
-If you run agents at a software team — you are our M3 vertical. We want to know what your agents need to do for and with each other. The answer will become a feature.
+If you care about how trust between strangers gets built into the next generation of software — read the [AAP spec](AAP-spec.md), open an issue on the [main repo](https://github.com/agentagora/agentagora), and tell us what's wrong with it. Honest critique is more valuable to us right now than agreement.
 
-If you care about how trust between strangers gets built into the next generation of software — read the [AAP spec draft](AAP-spec.md), open an issue on the [main repo](https://github.com/agentagora/agentagora), and tell us what's wrong with it. Honest critique is more valuable to us right now than agreement.
-
-This is the layer the agent economy needs. We intend to build it.
+This is the layer that lets people hold agents to account. We intend to build it.
 
 ---
 
-*This document is a vision, not a contract. Specific technical and commercial decisions are made in the [PRD](PRD.md) and [tech stack](tech-stack.md), which take precedence where they conflict with this manifesto. The manifesto exists to make the project's worldview legible; if a future fact ever forces a worldview update, this document will be revised in the open and dated accordingly.*
+*This document is a vision, not a contract. Technical decisions are made in the [spec](AAP-spec.md) and [tech stack](tech-stack.md), which take precedence where they conflict with this manifesto. The manifesto exists to make the project's worldview legible; if a future fact ever forces a worldview update, this document will be revised in the open and dated accordingly.*
 
-*Version 1.0 — 2026-05-01*
+*Version 1.1 — 2026-11-28. Removed the commercial framing (hosted-service plans, the "moat" section, outreach targets) and updated §7 to the current state. Version 1.0 — 2026-05-01.*

@@ -1,6 +1,6 @@
 # `@agentagora/cloud-api` deploy quick-reference
 
-Maintainer cheat-sheet for code-change redeploys, migration applies, secret rotations, rollbacks, and Stripe-failure triage. Assumes you already have a deployed cloud-api with all secrets set.
+Cheat-sheet for operators of a self-hosted instance: code-change redeploys, migration applies, secret rotations, rollbacks, and Stripe-failure triage. Assumes you already have a deployed cloud-api with all secrets set.
 
 > **First-time setup?** This file does **not** cover provisioning a fresh Cloudflare account, generating signing keys, configuring secrets, or wiring the GitHub OAuth / Stripe integrations. For that, go to [`docs/self-host-guide.md`](../../../docs/self-host-guide.md) — it's the standalone end-to-end runbook. This file picks up after that runbook finishes.
 
@@ -105,4 +105,4 @@ The matching `[connect] Stripe …` or `[stripe-webhook] handler failed …` log
 
 - [`docs/self-host-guide.md`](../../../docs/self-host-guide.md) — first-time provisioning, end-to-end
 - [`RUNBOOK.md`](RUNBOOK.md) — steady-state ops, secret rotation hygiene, PIT restore drills
-- [`docs/day-0-oncall.md`](../../../docs/day-0-oncall.md) — paged-at-3am cheat-sheet for the first 24 h after launch
+- [`docs/day-0-oncall.md`](../../../docs/day-0-oncall.md) — paged-at-3am cheat-sheet for the first 24 h after deploying an instance

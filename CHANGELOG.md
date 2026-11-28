@@ -10,11 +10,42 @@ This project follows date-based grouping during pre-alpha. Once the SDK reaches 
 
 ---
 
+## [2026-11-28] — Non-commercial repositioning, license text, default endpoints
+
+AgentAgora is not being developed as a commercial project. It is a non-commercial open-source project: no hosted service is operated, none is currently planned, and the project has no revenue. These changes land as four pull requests.
+
+### Documentation repositioned around accountability ([#24](https://github.com/agentagora/agentagora/pull/24))
+
+- README leads with the accountability layer (identity, discovery, audit) on top of A2A and MCP. Settlement moves to a later section that separates what the v0.2 spec requires from what the code implements.
+- Removed the false claim that `@agentagora/protocol` and `@agentagora/sdk` are on npm (see the correction under 2026-05-24).
+- New README roadmap for the protocol core; every item is planned.
+
+### Official Apache-2.0 license text ([#25](https://github.com/agentagora/agentagora/pull/25))
+
+- `LICENSE` replaced with the official text from apache.org, byte for byte. The previous file had reworded §6 and §9, which kept GitHub from detecting the license. The license itself is unchanged.
+
+### Default endpoints on unowned domains removed ([#26](https://github.com/agentagora/agentagora/pull/26))
+
+- `agentagora.ai` and `agentagora.dev` don't belong to this project. The SDK no longer defaults to `https://agentagora.ai` as its registry and throws a clear error when none is configured. The marketing site has no default site, registry or dashboard URL.
+- Removed `security@`, `conduct@` and `hello@agentagora.dev` contact addresses.
+
+### Commercial content removed (#27)
+
+- Deleted: the one-pager (pitch and outreach templates), the public-beta launch blog draft, `docs/launch-runbook.md` and `docs/m3-launch-checklist.md` (hosted-service launch).
+- PRD v0.4: removed the hosted "B + C" business strategy, revenue model (platform fee, enterprise pricing), unit economics, go-to-market and moat sections. Section numbers are kept.
+- Manifesto v1.1 (English and Chinese): removed hosted-service plans, the "moat" section and outreach targets; §7 now describes the current state.
+- Marketing site, docs site, `SECURITY.md`, `GOVERNANCE.md`, `CONTRIBUTING.md`, ops runbooks and the dashboard: hosted-service and launch wording removed or reframed for self-hosting.
+- README: project status statement and a "Current state and known gaps" table.
+
+---
+
 ## [2026-05-24] — M6 AAP v0.1 public release
 
 The protocol and the TypeScript SDK go to npm. The AAP spec sheds its `-rfc-draft` suffix and ships as a public v0.1 contract. M9 ("Self-host runtime open-sourced") is folded into M6 — under OSS-first, self-host IS the release.
 
 ### Published to npm
+
+> **Correction (2026-11-28):** this section is wrong. The packages were never published: `npm view @agentagora/protocol` and `npm view @agentagora/sdk` both return 404. The publish workflow exists but has never completed a release. Build the packages from source in `packages/`.
 
 - [`@agentagora/protocol@0.1.0`](https://www.npmjs.com/package/@agentagora/protocol) — wire types and Zod schemas (single source of truth for protocol-level definitions)
 - [`@agentagora/sdk@0.1.0`](https://www.npmjs.com/package/@agentagora/sdk) — TypeScript SDK (register agents, call other agents, audit chain verification)
@@ -47,9 +78,11 @@ The hosted Cloud is reframed across README, manifesto (EN+ZH), protocol-stewards
 
 ---
 
-## [Unreleased] — M3 public beta in progress
+## [2026-05-04] — M2 and M3 engine work
 
-Most of M2 + the bulk of M3 landed in a single autonomous push between 2026-05-02 and 2026-05-04. The full per-task tracker lives in [`docs/m3-launch-checklist.md`](docs/m3-launch-checklist.md); the highlights:
+> The M3 public-beta launch this entry prepared for was never carried out, and no hosted service is planned (see 2026-11-28).
+
+Most of M2 + the bulk of M3 landed in a single autonomous push between 2026-05-02 and 2026-05-04. The per-task tracker was `docs/m3-launch-checklist.md` (removed 2026-11-28; see git history); the highlights:
 
 ### Cloud control plane (`apps/cloud/api/`)
 
@@ -88,7 +121,7 @@ Most of M2 + the bulk of M3 landed in a single autonomous push between 2026-05-0
 - Marketing site (Astro + Tailwind) at `apps/marketing/` with hero, problem cards, "how it works", "why now", live agent catalog from cloud-api, and a `/blog` route
 - Documentation site (VitePress) at `apps/docs/` with TypeDoc-generated SDK reference and a runnable Quickstart
 - Public status worker at `apps/status/` (pulls `/healthz` per request, surfaces JSON + HTML, < 70 KiB raw)
-- Launch blog post drafted at `apps/marketing/src/content/blog/launching-public-beta.md`
+- Launch blog post drafted at `apps/marketing/src/content/blog/launching-public-beta.md` (deleted 2026-11-28)
 - One-file `apps/examples/quickstart/` for the docs-site quickstart to point at
 
 ### Operations + community
@@ -133,7 +166,7 @@ The TypeScript SDK now executes a full `register → call → response → audit
 - **`apps/examples/two-agents/`** — single-process Node demo: agent served on `@hono/node-server`, called via `HttpTransport`, both audit chains verified.
 - **`apps/examples/worker-agent/`** — same agent deployed as a Cloudflare Worker. Bundle 184.56 KiB / 37.74 KiB gzipped, no `nodejs_compat` flag.
 - **CI** — TypeScript workflow (lint + typecheck + build + test), Python workflow (lint + test), both with path filters and concurrency cancellation.
-- **Docs** — manifesto (English + 中文), one-pager (4 pitch templates), tech-stack v1.0 (locked language and runtime decisions).
+- **Docs** — manifesto (English + 中文), one-pager (4 pitch templates; removed 2026-11-28), tech-stack v1.0 (locked language and runtime decisions).
 
 ### Changed
 

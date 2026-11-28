@@ -277,7 +277,7 @@ agentagora/agentagora/                          # repo root
 - M2: introduce `apps/cloud` once we have something to deploy.
 - M5: Python SDK promoted from skeleton to maintained release.
 
-The `apps/cloud/` directory holds the **Cloud Platform** source. It is **not Apache-2.0** — it's our hosted commercial code and will live as a separate private repo (`agentagora/cloud-platform`) in production. It appears in the public monorepo only for early development convenience and will be extracted before public M6 release.
+The `apps/cloud/` directory holds the reference implementation (registry API and dashboard). It is Apache-2.0 like the rest of the repository. An earlier plan to keep it as closed, hosted commercial code in a separate private repo was dropped; the project is non-commercial and operates no hosted instance.
 
 ---
 

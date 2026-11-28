@@ -11,7 +11,7 @@ Thanks for your interest. AgentAgora is **pre-alpha** — the protocol and SDK s
 
 ## What's not open yet
 
-- **Significant code PRs.** Until the M3 public beta, the maintainer takes the codebase in tight increments. PRs that change the SDK API, protocol shape, or architectural decisions will likely be closed with a "thanks, we're not ready for this" — no offense intended; the goal is to keep design coherent until first users land.
+- **Significant code PRs.** While the project is pre-alpha, the maintainer takes the codebase in tight increments. PRs that change the SDK API, protocol shape, or architectural decisions will likely be closed with a "thanks, we're not ready for this" — no offense intended; the goal is to keep design coherent until first users land.
 - **New features.** If you have a feature idea, open an issue to discuss before writing code.
 
 ## Reporting issues

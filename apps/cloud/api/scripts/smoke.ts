@@ -13,7 +13,7 @@
  *     --bearer=<one of the OWNER_TOKENS> \
  *     --owner-id=smoke-test
  *
- * What it asserts (8 steps, in launch-runbook §5 order):
+ * What it asserts (8 steps; see docs/self-host-guide.md §6.8):
  *
  *   1. healthz             GET /healthz returns 200, body.ok=true
  *   2. jwks                GET /.well-known/jwks.json — 200 with at

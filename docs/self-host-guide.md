@@ -513,7 +513,7 @@ Tier 2 verifies bearer-token auth + cross-owner isolation. Adds ~12 tests.
 
 ### 9.3 Tier 3 — mutation contracts (optional, sandbox only)
 
-Tier 3 is for impls that want to claim "registered peer registry" status (relevant once federation goes live in M10+). It writes to your storage, so **only run against a sandbox / dev cloud** — never your production deploy.
+Tier 3 is for impls that want to claim "registered peer registry" status (relevant only if cross-registry federation is specified; it isn't yet). It writes to your storage, so **only run against a sandbox / dev cloud** — never your production deploy.
 
 If you want to run it, see [`packages/protocol-compliance/README.md`](../packages/protocol-compliance/README.md) for the provisioning fixture flow.
 
@@ -559,7 +559,7 @@ Now read [`apps/cloud/api/RUNBOOK.md`](../apps/cloud/api/RUNBOOK.md). It covers:
 - Point-in-time D1 restore drills
 - Triaging Stripe webhook failures
 
-[`docs/day-0-oncall.md`](day-0-oncall.md) is the paged-at-3am cheat-sheet for the most-likely failures in the first 24 hours after launch.
+[`docs/day-0-oncall.md`](day-0-oncall.md) is the paged-at-3am cheat-sheet for the most-likely failures in the first 24 hours after you deploy.
 
 ---
 

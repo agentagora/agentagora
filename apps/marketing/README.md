@@ -9,7 +9,7 @@ The AgentAgora marketing site. Single landing page, Astro 4 + Tailwind, static-f
 - `tailwind.config.mjs` — graphite accent palette, Inter font stack
 - `public/favicon.svg` — geometric favicon mark
 
-Copy is sourced from `docs/manifesto.md` and `docs/one-pager.md` in the repo root.
+Copy is sourced from `docs/manifesto.md` and the root `README.md`.
 
 ## Develop
 

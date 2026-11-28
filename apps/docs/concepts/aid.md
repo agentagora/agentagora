@@ -28,9 +28,11 @@ An **AID** is a globally-resolvable URI naming an agent. It is the entry point t
 
 — [AAP-spec.md §3.1](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec.md#31-uri-form)
 
+**Note:** no public `agentagora` registry is operated today. In examples, `agentagora` is just a registry name; a self-hosted registry uses its own hostname.
+
 ## Identity binding (v0: OIDC + JWT)
 
-For v0, AAP uses OIDC + JWT for identity assertions. An agent identity certificate is a JWT signed by the issuing registry and includes:
+For v0, AAP uses OIDC + JWT for identity assertions. In the reference implementation these are EdDSA-signed JWTs verified against the registry's JWKS. The registry is not an OpenID Connect provider, and owner sign-in uses GitHub OAuth 2.0. An agent identity certificate is a JWT signed by the issuing registry and includes:
 
 - `iss` — the registry URL
 - `sub` — the AID

@@ -42,7 +42,7 @@ pnpm --filter @agentagora/docs typecheck  # tsc --noEmit
 
 ## When to deploy this
 
-Wait until the repo is public — see [`docs/launch-runbook.md`](../../docs/launch-runbook.md) for the trigger framework.
+The repository is public, so the source links resolve. The project doesn't operate a public deployment of this site; build it with `pnpm --filter @agentagora/docs build` and host the output wherever you like.
 
 Most pages link to source files at `https://github.com/agentagora/agentagora/blob/...`. While the repo is private, every "Lifted from `apps/examples/two-agents/...`" reference 404s for anonymous visitors. Unlike the marketing site (which has been hardened with a `REPO_PUBLIC` env-var flag and mailto fallbacks at `apps/marketing/src/lib/links.ts`), the docs site's value proposition **is** the source-link density. Replacing those with mailtos would degrade the read experience worse than just deferring deploy.
 

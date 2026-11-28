@@ -359,7 +359,7 @@ pkill -f "astro/astro.js dev"
 
 ## Cross-references
 
-- Operational ops (production): [`docs/maintainer-tasks.md`](maintainer-tasks.md) M.3 onwards
+- Deploying your own instance: [`docs/self-host-guide.md`](self-host-guide.md)
 - Day-0 oncall: [`docs/day-0-oncall.md`](day-0-oncall.md)
 - Cloud-api reference: [`apps/cloud/api/README.md`](../apps/cloud/api/README.md) + [`RUNBOOK.md`](../apps/cloud/api/RUNBOOK.md)
 - Acceptance criterion: [PRD §9.3](PRD.md)

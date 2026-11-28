@@ -20,9 +20,7 @@ The schemas mirror [docs/AAP-spec.md](../../docs/AAP-spec.md). When the spec mov
 
 ## Install
 
-```bash
-pnpm add @agentagora/protocol
-```
+The package is not published to npm. Inside this monorepo, depend on it with `"workspace:*"`; elsewhere, build it from source (`pnpm --filter @agentagora/protocol build`) and depend on the built package.
 
 ## Usage
 

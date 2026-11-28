@@ -2,11 +2,11 @@
 
 This document explains how decisions get made in AgentAgora. It is deliberately short for the current stage and will grow with the project.
 
-> **Code organisation** — for why the open protocol (`packages/protocol/`) and the hosted Cloud (`apps/cloud/**`) currently share this repo, and what triggers will flip them into separate repos, see [`docs/protocol-stewardship.md`](docs/protocol-stewardship.md). That contract is enforced in CI by `packages/protocol/tests/no-cloud-imports.test.ts`.
+> **Code organisation** — for why the open protocol (`packages/protocol/`) and the reference implementation (`apps/cloud/**`) currently share this repo, and what triggers will flip them into separate repos, see [`docs/protocol-stewardship.md`](docs/protocol-stewardship.md). That contract is enforced in CI by `packages/protocol/tests/no-cloud-imports.test.ts`.
 
 ## Current state (pre-M6)
 
-AgentAgora is a single-maintainer project. The project maintainer is the BDFL: any decision that doesn't have an obvious right answer is the maintainer's call. This is the right shape for a pre-public-beta codebase that's still finding its design. The current maintainer's identity is visible on the GitHub repository and in `git log`.
+AgentAgora is a single-maintainer project. The project maintainer is the BDFL: any decision that doesn't have an obvious right answer is the maintainer's call. This is the right shape for a pre-alpha codebase that's still finding its design. The current maintainer's identity is visible on the GitHub repository and in `git log`.
 
 What this means in practice:
 - The protocol shape (`AAP-spec.md`) is not yet open for external proposals. It will be at M6.
@@ -28,12 +28,12 @@ This document will be replaced with a longer one at that point.
 
 - Cloud-platform code (now under `apps/cloud/`) becomes runnable by anyone on their own infrastructure
 - Any organisation can run their own AgentAgora registry; cross-registry federation gets a real spec section
-- Coalition-style governance involving lighthouse partners (PRD §10 M10–12)
+- Multi-organisation governance of the protocol
 
 ## How to influence the project today
 
 1. **Open issues** — design critique, use-case reports, bug repros. These get read.
-2. **Open Discussions** (when the public-beta launch enables them) — broader questions, longer-form design conversations.
+2. **Open Discussions** — broader questions, longer-form design conversations.
 3. **Pull requests** — see [CONTRIBUTING.md](CONTRIBUTING.md) for what's in scope right now.
 4. **Email the maintainer** — for anything that doesn't fit a public channel.
 

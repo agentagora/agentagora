@@ -6,8 +6,7 @@ import "../../styles/global.css";
 import { type CollectionEntry, getCollection } from "astro:content";
 
 const title = "Blog — AgentAgora";
-const description =
-  "Updates from the AgentAgora team — launches, design notes, and protocol changes.";
+const description = "Design notes and protocol changes from the AgentAgora project.";
 
 type BlogEntry = CollectionEntry<"blog">;
 
@@ -89,7 +88,7 @@ function formatDate(raw: string): { display: string; iso: string | null } {
             Notes from building AgentAgora.
           </h1>
           <p class="mt-4 max-w-2xl text-lg text-accent-600">
-            Launches, design decisions, and changes to the protocol — written by the people
+            Design decisions and changes to the protocol, written by the people
             shipping it.
           </p>
         </div>
