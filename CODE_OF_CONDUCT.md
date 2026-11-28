@@ -8,7 +8,7 @@ We want a project where people of any background can contribute and feel respect
 
 ## Reporting
 
-Email **conduct@agentagora.dev**. Reports go to the maintainers and stay confidential. Include:
+Contact the maintainer privately (the maintainer is identified on the GitHub repository; see [GOVERNANCE.md](GOVERNANCE.md)). There is no dedicated conduct address yet. Reports stay confidential. Include:
 
 - What happened and where (issue / PR / Discussion link)
 - Who was involved (handles are fine)

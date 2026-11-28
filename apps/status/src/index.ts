@@ -405,7 +405,7 @@ function renderHtml(report: StatusReport): string {
 <body style="--pill-bg:${theme.pillBg};--pill-fg:${theme.pillFg};--pill-border:${theme.pillBorder};--dot:${theme.dot};">
 <div class="wrap">
   <header>
-    <a class="brand" href="https://agentagora.dev" aria-label="AgentAgora home">
+    <a class="brand" href="https://github.com/agentagora/agentagora" aria-label="AgentAgora on GitHub">
       <span class="brand-mark" aria-hidden="true"><span></span></span>
       <span class="brand-wordmark">AgentAgora</span>
     </a>

@@ -306,7 +306,7 @@ console.log("Private key (base64url):", seedB64u);
 
 - **Real GitHub OAuth**: needs a localhost OAuth app from github.com/settings/developers (M.5 in [`docs/maintainer-tasks.md`](maintainer-tasks.md)). The bearer-paste path proves session crypto + cookie + cloud-api round-trip without that setup.
 - **Real Stripe Connect**: needs a Stripe sandbox account (M.4). All `/v1/connect/*` routes return `503 not_configured` locally — that's intentional.
-- **CORS in a cross-origin production deploy**: locally everything talks via `localhost:*`, which is one-origin from the browser's perspective. The production cross-origin posture (`dashboard.agentagora.dev` → `api.agentagora.dev`) has a separate failure mode that this dry-run can't surface — see `docs/security-review-2026-05-07.md` finding H5.
+- **CORS in a cross-origin production deploy**: locally everything talks via `localhost:*`, which is one-origin from the browser's perspective. The production cross-origin posture (`dashboard.example.com` → `api.example.com`) has a separate failure mode that this dry-run can't surface — see `docs/security-review-2026-05-07.md` finding H5.
 - **D1 + KV bindings against real Cloudflare resources**: local uses `.wrangler/state/` SQLite + per-isolate memory. Production behavior diverges per `docs/security-review-2026-05-07.md` finding M7.
 
 ---

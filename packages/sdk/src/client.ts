@@ -40,7 +40,11 @@ export interface SpendCap {
 export interface AgentAgoraClientOptions {
   /** OIDC bearer for the owner. Required. */
   token: string;
-  /** Registry base URL. Default: https://agentagora.ai */
+  /**
+   * Registry base URL, e.g. `https://registry.example.com`. There is no
+   * default: set it explicitly (or via `AGENTAGORA_REGISTRY` with
+   * `fromEnv()`) before calling `resolve()`.
+   */
   registry?: string;
   /**
    * Resolver for verifying signatures on inbound responses.
@@ -107,7 +111,6 @@ export class AgentAgoraClient {
       throw new Error("AgentAgoraClient: `signingKeyId` is required when `signingKey` is set");
     }
     this.options = {
-      registry: "https://agentagora.ai",
       timeoutMs: 30_000,
       ...options,
     };
@@ -127,8 +130,17 @@ export class AgentAgoraClient {
     });
   }
 
+  /** The configured registry base URL. Throws if none was configured. */
   get registry(): string {
-    return this.options.registry as string;
+    const registry = this.options.registry;
+    if (!registry) {
+      throw new Error(
+        "AgentAgoraClient: no registry configured. Pass `registry` " +
+          '(e.g. "https://registry.example.com") to the constructor, or set ' +
+          "AGENTAGORA_REGISTRY when using fromEnv(). There is no default registry.",
+      );
+    }
+    return registry;
   }
 
   // ----- Calling agents -----

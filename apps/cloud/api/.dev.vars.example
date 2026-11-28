@@ -40,7 +40,7 @@ OIDC_ISSUER="http://localhost:8787"
 # ----- Production-only safety toggles (leave commented for local dev) -----
 # Comma-separated allow-list for browser-origin CORS. Only set in production
 # where DASHBOARD_ORIGINS gates which dashboards may call the API.
-# DASHBOARD_ORIGINS="https://dashboard.agentagora.dev"
+# DASHBOARD_ORIGINS="https://dashboard.example.com"
 
 # When "true" (the default in production), the OAuth callback refuses
 # tokens minted via the legacy GET /start path (no browser-bound nonce).

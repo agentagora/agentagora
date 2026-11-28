@@ -260,7 +260,7 @@ agentagora/agentagora/                          # repo root
 │   ├── cloud/                                  # Cloud Platform (private deploy)
 │   │   ├── api/                                #   Hono on Workers
 │   │   └── web/                                #   Next.js dashboard
-│   └── docs-site/                              # docs.agentagora.ai (later)
+│   └── docs-site/                              # docs site (later)
 │
 ├── sdk/
 │   └── python/                                 # secondary; ships after M5

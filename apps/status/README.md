@@ -46,4 +46,4 @@ pnpm --filter @agentagora/status typecheck  # tsc --noEmit
 
 Set the `UPSTREAM_HEALTHZ` var in `wrangler.jsonc` (or via
 `wrangler secret`/`--var`) to point at the deployed cloud-api healthz
-endpoint, e.g. `https://api.agentagora.dev/healthz`.
+endpoint, e.g. `https://api.example.com/healthz`.

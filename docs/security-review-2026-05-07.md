@@ -15,7 +15,7 @@
 Densest hot-spots:
 - The **OAuth GET /start path** still mints no-nonce states (H4) — the H3 fix in `556e766` made the secure path require nonce binding but didn't deprecate the legacy GET endpoint, leaving the original login-CSRF re-exploitable by any unauthenticated attacker.
 - **Six stray `wrangler N.jsonc` / `.bak` backup files** sit in `apps/cloud/api/`, untracked but containing real production D1 + KV resource IDs (M5). The gitignore pattern is too narrow to catch them; one stray `git add -A` away from a credential leak.
-- **CORS is undefined** on cloud-api (M6) — the dashboard's `manifest-form` and `file-dispute-form` POST directly browser → cloud-api, and a cross-origin production deploy (`dashboard.agentagora.dev` → `api.agentagora.dev`) requires CORS allow on the cloud-api side. Either CORS is being handled by Cloudflare-platform config we can't see, or both forms break in prod.
+- **CORS is undefined** on cloud-api (M6) — the dashboard's `manifest-form` and `file-dispute-form` POST directly browser → cloud-api, and a cross-origin production deploy (`dashboard.example.com` → `api.example.com`) requires CORS allow on the cloud-api side. Either CORS is being handled by Cloudflare-platform config we can't see, or both forms break in prod.
 - **Production credentials in plaintext fixture file** (M9) — `protocol-compliance` writes Ed25519 private keys to `node_modules/.cache/protocol-compliance/fixtures.json` with default umask perms; a maintainer who runs `--setup` against production has now persisted a publishable signing key on disk.
 
 The crypto primitives (Ed25519, JCS, AES-GCM cookies, Stripe HMAC, JWT EdDSA) remain sound. None of the M-class findings is a ship-blocker — most are configuration / hardening items that an alert operator would catch in the launch-runbook §2 self-test. The H4 OAuth backdoor IS a ship-blocker; recommend gating it behind a deploy flag or removing entirely before flipping the repo public.
@@ -36,7 +36,7 @@ The crypto primitives (Ed25519, JCS, AES-GCM cookies, Stripe HMAC, JWT EdDSA) re
 
 **Why it's a problem.** The H3 attack rebuilt:
 
-1. Attacker calls `GET https://api.agentagora.dev/v1/auth/github/start` (no auth required) → gets `{ authorize_url, state }`.
+1. Attacker calls `GET https://api.example.com/v1/auth/github/start` (no auth required) → gets `{ authorize_url, state }`.
 2. Attacker delivers the GitHub authorize URL to a victim (phishing, IM, ad).
 3. Victim consents on GitHub → GitHub redirects victim's browser to the dashboard's `/login/callback?code=…&state=<attacker_state>`.
 4. Dashboard `/login/callback` POSTs `{ code, state }` to cloud-api `/v1/auth/github/callback`.
@@ -62,7 +62,7 @@ Recommendation: **(a)**. The "non-browser caller" use case is hypothetical — e
 
 **What.** `apps/cloud/dashboard/app/(dashboard)/agents/_manifest-form.tsx:204` and `apps/cloud/dashboard/app/(dashboard)/disputes/new/_file-dispute-form.tsx:104` POST `browser → cloud-api` directly with bearer + `Authorization`. The architecture requires a CORS preflight on every such request (Authorization is a non-simple header). `apps/cloud/api/src/` has no `cors`, `Access-Control`, or `OPTIONS` handler — Hono's `cors()` middleware is not imported.
 
-**Why it's a problem.** In the prod deploy described by `docs/launch-runbook.md` §4, the dashboard runs on `dashboard.agentagora.dev` and cloud-api on `api.agentagora.dev`. The browser performs a CORS preflight `OPTIONS /v1/agents` (and `/v1/disputes`) before each POST; without `Access-Control-Allow-Origin` + `Access-Control-Allow-Headers: authorization, content-type`, the preflight 404s and the actual POST never goes out. This means either:
+**Why it's a problem.** In the prod deploy described by `docs/launch-runbook.md` §4, the dashboard runs on `dashboard.example.com` and cloud-api on `api.example.com`. The browser performs a CORS preflight `OPTIONS /v1/agents` (and `/v1/disputes`) before each POST; without `Access-Control-Allow-Origin` + `Access-Control-Allow-Headers: authorization, content-type`, the preflight 404s and the actual POST never goes out. This means either:
 
 - The preflight is being handled by Cloudflare-platform config (a Workers-route OPTIONS rule, or CF Access policy) outside the codebase — possible but invisible to anyone reading the repo
 - Both forms have not yet been tested against a real cross-origin production deploy and silently fail when an operator first tries to publish
@@ -85,7 +85,7 @@ app.use("/v1/*", cors({
 }));
 ```
 
-Set `DASHBOARD_ORIGIN` as a Worker secret in production (e.g., `https://dashboard.agentagora.dev,https://agentagora.dev`). Public read paths (`GET /v1/agents`, `/healthz`, `/.well-known/jwks.json`) MAY get a wildcard `*` allow since they have no auth header anyway and the manifesto's "agent catalog readable from any browser" goal calls for it. Authenticated routes get the strict allow-list.
+Set `DASHBOARD_ORIGIN` as a Worker secret in production (e.g., `https://dashboard.example.com,https://www.example.com`). Public read paths (`GET /v1/agents`, `/healthz`, `/.well-known/jwks.json`) MAY get a wildcard `*` allow since they have no auth header anyway and the manifesto's "agent catalog readable from any browser" goal calls for it. Authenticated routes get the strict allow-list.
 
 **Effort.** S.
 
@@ -188,14 +188,14 @@ The prior review tagged this as M3 ("CloudNonceTracker fail-open by default") an
 }
 ```
 
-**Why it's a problem.** A maintainer who naively runs `pnpm protocol-compliance compliance:setup -- --setup --base-url=https://api.agentagora.dev --bearer=$PROD_BEARER` provisions a real production agent (`aid:agentagora:compliance-suite/tier3-fixture` becomes published to the live registry). The signing key for that agent is now persisted on disk in plaintext, world-readable on macOS by default. Any process / user / malware on the maintainer's machine that can read `node_modules/.cache/` can impersonate the test fixture's AID — sign manifests, audit events, disputes — for as long as the production registry trusts the pinned key.
+**Why it's a problem.** A maintainer who naively runs `pnpm protocol-compliance compliance:setup -- --setup --base-url=https://api.example.com --bearer=$PROD_BEARER` provisions a real production agent (`aid:agentagora:compliance-suite/tier3-fixture` becomes published to the live registry). The signing key for that agent is now persisted on disk in plaintext, world-readable on macOS by default. Any process / user / malware on the maintainer's machine that can read `node_modules/.cache/` can impersonate the test fixture's AID — sign manifests, audit events, disputes — for as long as the production registry trusts the pinned key.
 
 Threat model is mostly self-inflicted (operator error), but the footgun is sharp: the README explicitly documents `--setup --base-url=` as the primary path and doesn't warn against pointing at production.
 
 **Suggested fix.** Three layered mitigations:
 
 1. **`setup.ts` writes with mode `0600`** — `writeFile(path, data, { mode: 0o600 })` so future malware-on-machine has to run as the same user.
-2. **CLI refuses production-shaped URLs unless `--allow-production` is passed** — refuse if base-url contains `agentagora.dev`, `agentagora.io`, or any host without `localhost` / `127.` / `.workers.dev` (sandbox-shaped). The flag is a deliberate "I know what I'm doing" gate.
+2. **CLI refuses production-shaped URLs unless `--allow-production` is passed** — refuse any host without `localhost` / `127.` / `.workers.dev` (sandbox-shaped). The flag is a deliberate "I know what I'm doing" gate.
 3. **README.md adds a "do NOT run --setup against production" warning at the top of the Quick start section.**
 
 **Effort.** S (chmod + 30-line CLI guard + README note).

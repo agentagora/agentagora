@@ -219,7 +219,7 @@ export async function saveFixtures(fixtures: Fixtures): Promise<string> {
  * to refuse `--setup` without an `--allow-production` opt-in.
  *
  * security-review-2026-05-07 §M9: a naive `--setup --base-url=
- * https://api.agentagora.dev` publishes a real production agent
+ * https://api.example.com` publishes a real production agent
  * whose signing key is then persisted on the operator's laptop.
  */
 export function looksLikeProductionUrl(baseUrl: string): boolean {
