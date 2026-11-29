@@ -4,13 +4,9 @@
 
 **Do not open a public issue for security vulnerabilities.**
 
-Two private channels:
-
-1. **GitHub Security Advisories** (preferred): https://github.com/agentagora/agentagora/security/advisories/new
-   — Submits a private report visible only to maintainers.
-
-2. **Email**: `security@agentagora.dev` with subject prefix `[security] AgentAgora:`
-   — Use this if you cannot access GitHub Security Advisories.
+Report privately through GitHub's private vulnerability reporting:
+https://github.com/agentagora/agentagora/security/advisories/new
+— the report is visible only to maintainers.
 
 Please include:
 

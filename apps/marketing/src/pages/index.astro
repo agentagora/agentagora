@@ -20,13 +20,16 @@ const description =
 //   "empty"       — cloud-api returned 2xx but `agents` is empty
 //   "unreachable" — fetch threw, non-2xx status, or JSON parse failed
 //
-// The build must succeed in every branch — this is the M3 §B.3
-// acceptance criterion ("discovery works without an account") and the
-// page must still ship if the cloud-api happens to be down at deploy
-// time. Test path:
+//   "unconfigured" — AGENTAGORA_CLOUD_URL is unset; the section is omitted
+//
+// There is deliberately no default registry URL: the project operates
+// no hosted instance, so a self-hoster must point the build at their own
+// cloud-api. The build must succeed in every branch, including when the
+// cloud-api is down at deploy time. Test path:
 //   AGENTAGORA_CLOUD_URL=http://127.0.0.1:1 pnpm build
-const CLOUD_URL = process.env.AGENTAGORA_CLOUD_URL ?? "https://api.agentagora.dev";
-const DASHBOARD_URL = process.env.AGENTAGORA_DASHBOARD_URL ?? "https://dashboard.agentagora.dev";
+const CLOUD_URL = process.env.AGENTAGORA_CLOUD_URL || undefined;
+// Optional. Without it the catalog cards render without dashboard links.
+const DASHBOARD_URL = process.env.AGENTAGORA_DASHBOARD_URL || undefined;
 
 interface CatalogCapability {
   name: string;
@@ -41,9 +44,11 @@ interface CatalogAgent {
 type CatalogState =
   | { kind: "ok"; agents: CatalogAgent[] }
   | { kind: "empty" }
-  | { kind: "unreachable" };
+  | { kind: "unreachable" }
+  | { kind: "unconfigured" };
 
 async function loadCatalog(): Promise<CatalogState> {
+  if (!CLOUD_URL) return { kind: "unconfigured" };
   const url = `${CLOUD_URL.replace(/\/+$/, "")}/v1/agents`;
   try {
     // 5s budget — the build shouldn't stall behind a slow cloud-api;
@@ -111,7 +116,7 @@ function distinctAccepts(caps: CatalogCapability[] | undefined): string[] {
   return [...seen];
 }
 
-const dashboardBase = DASHBOARD_URL.replace(/\/+$/, "");
+const dashboardBase = DASHBOARD_URL?.replace(/\/+$/, "");
 
 // ── Content data ──────────────────────────────────────────────────────
 
@@ -276,28 +281,24 @@ const steps = [
                   href={links.repo.href}
                   class="inline-flex items-center gap-2 rounded-md bg-accent-900 px-5 py-3 text-sm font-medium text-white shadow-sm transition-all hover:-translate-y-px hover:bg-accent-800 hover:shadow"
                 >
-                  {
-                    links.repoPublic && (
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        class="h-4 w-4"
-                        fill="currentColor"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.69 1.24 3.35.95.1-.74.4-1.24.72-1.52-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18A10.94 10.94 0 0 1 12 6.8c.97 0 1.95.13 2.86.39 2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"
-                        />
-                      </svg>
-                    )
-                  }
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    class="h-4 w-4"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.69 1.24 3.35.95.1-.74.4-1.24.72-1.52-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18A10.94 10.94 0 0 1 12 6.8c.97 0 1.95.13 2.86.39 2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"
+                    />
+                  </svg>
                   {links.repo.label}
                 </a>
                 <a
                   href={links.manifesto.href}
                   class="inline-flex items-center gap-1.5 rounded-md border border-accent-200 bg-white px-5 py-3 text-sm font-medium text-accent-800 transition-colors hover:border-accent-800"
                 >
-                  {links.repoPublic ? "Read the manifesto" : links.manifesto.label}
+                  Read the manifesto
                   <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">→</span>
                 </a>
               </div>
@@ -414,18 +415,16 @@ const steps = [
       </section>
 
       <!-- Discover agents (M3 §B.3 — live catalog from cloud-api) -->
+      {catalog.kind !== "unconfigured" && (
       <section
         aria-labelledby="catalog-heading"
         class="border-b border-accent-100 bg-accent-50/60"
       >
         <div class="mx-auto max-w-6xl px-6 py-20 sm:py-24">
-          <!-- Section eyebrow sits ABOVE the grid as a section-level
+          {/* Section eyebrow sits ABOVE the grid as a section-level
                marker so the two columns below can top-align on their
                first visually-weighty element (h2 left, paragraph
-               right). When the eyebrow lived inside the left column,
-               its ~20 px height pushed the h2 down while the right
-               paragraph started at y=0, making the right look "too
-               high" relative to the actual heading. -->
+               right). */}
           <SectionEyebrow label="Live catalog" />
           <div class="mt-5 grid gap-10 lg:grid-cols-12 lg:gap-16">
             <div class="lg:col-span-7">
@@ -442,7 +441,7 @@ const steps = [
                 from the cloud-api at build time.
               </p>
               {
-                catalog.kind === "ok" && (
+                catalog.kind === "ok" && dashboardBase && (
                   <a
                     href={`${dashboardBase}/agents`}
                     class="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-accent-900 transition-all hover:gap-2 hover:text-accent-600"
@@ -487,6 +486,7 @@ const steps = [
                           </span>
                         )}
                       </div>
+                      {dashboardBase && (
                       <div class="mt-auto pt-6">
                         <a
                           href={`${dashboardBase}/agents/${encodeURIComponent(a.aid)}`}
@@ -497,6 +497,7 @@ const steps = [
                           <span aria-hidden="true" class="transition-all">→</span>
                         </a>
                       </div>
+                      )}
                     </li>
                   );
                 })}
@@ -539,6 +540,7 @@ const steps = [
           }
         </div>
       </section>
+      )}
 
       <!-- Why now -->
       <section
@@ -640,7 +642,7 @@ const steps = [
             <ul class="mt-4 flex flex-col gap-2.5 text-sm">
               <li>
                 <a href={links.manifesto.href} class="text-accent-700 transition-colors hover:text-accent-900">
-                  {links.repoPublic ? "Manifesto" : links.manifesto.label}
+                  {links.manifesto.label}
                 </a>
               </li>
               <li>

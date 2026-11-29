@@ -44,7 +44,7 @@ class MockGithubClient implements GithubLike {
   /** When non-null, exchange returns this token. */
   exchangeToken: string | null = "ghs_test_access_token";
   exchangeError: Error | null = null;
-  user: GithubUser = { id: 4242, login: "oss-test", email: "oss-test@agentagora.dev" };
+  user: GithubUser = { id: 4242, login: "oss-test", email: "oss-test@example.com" };
   fetchError: Error | null = null;
 
   async exchangeCode(input: { code: string }): Promise<string> {
@@ -247,7 +247,7 @@ describe("POST /v1/auth/github/callback", () => {
     const session = await storage.getOauthSession(body.bearer);
     expect(session?.ownerId).toBe("gh:oss-test");
     expect(session?.providerUid).toBe("4242");
-    expect(session?.email).toBe("oss-test@agentagora.dev");
+    expect(session?.email).toBe("oss-test@example.com");
 
     // Code was forwarded once.
     expect(github.exchangeCalls).toHaveLength(1);

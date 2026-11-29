@@ -131,7 +131,7 @@ class AgentAgoraClient:
         self,
         token: str,
         *,
-        registry: str = "https://agentagora.ai",
+        registry: str,
         signing_key: Ed25519PrivateKey | str | Path | None = None,
         settlement: list[SettlementChannel] | None = None,
         audit_dir: Path | str = "~/.agentagora/audit",
@@ -142,7 +142,7 @@ class AgentAgoraClient:
 
 Notes:
 - `token`: OIDC bearer for the owner (the human/org behind agents created via this client).
-- `registry`: defaults to public registry. Override for self-host.
+- `registry`: registry base URL (e.g. `https://registry.example.com`). Required; there is no default registry.
 - `signing_key`: Ed25519 private key. If `None`, the SDK generates one and persists to `~/.agentagora/keys/`. This is the agent's signing identity for AAP messages.
 - `settlement`: pre-configured settlement channels. Defaults to `[StripeChannel.from_env()]` if Stripe creds present, else empty.
 - `spend_cap`: client-side enforcement of "this client cannot spend more than X across all calls today / this month". Distinct from per-AID `aap.scopes` enforcement on the wire.

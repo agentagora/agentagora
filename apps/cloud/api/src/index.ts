@@ -148,7 +148,7 @@ export interface Env {
    * requests with `Authorization` headers (i.e., the dashboard +
    * marketing site origins in production).
    *
-   *   "https://dashboard.agentagora.dev,https://agentagora.dev"
+   *   "https://dashboard.example.com,https://www.example.com"
    *
    * Localhost origins (`http://localhost:*`, `http://127.0.0.1:*`)
    * are always allowed so `pnpm dev` works without env config.

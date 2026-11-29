@@ -19,7 +19,7 @@ import type { RpcRequestEnvelope } from "@agentagora/protocol";
 import { InMemoryNonceTracker, type NonceTracker } from "./agent.js";
 
 export interface CloudNonceTrackerOptions {
-  /** Base URL of the cloud-api Worker, e.g. https://cloud.agentagora.dev */
+  /** Base URL of the cloud-api Worker, e.g. https://api.example.com */
   cloudUrl: string;
   /**
    * Bearer token of the agent's owner. The cloud derives the owner

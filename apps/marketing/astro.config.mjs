@@ -7,20 +7,23 @@ import { defineConfig } from "astro/config";
 //
 //   SITE_URL                 — canonical origin of the marketing site,
 //                              used as the `site` field so sitemap +
-//                              <HeadMeta> emit absolute URLs. Defaults
-//                              to https://agentagora.dev.
+//                              <HeadMeta> emit absolute URLs. No
+//                              default: when unset, pages use relative
+//                              URLs and no sitemap is generated.
 //   AGENTAGORA_CLOUD_URL     — base URL of the cloud-api whose
 //                              `GET /v1/agents` we render at build time
 //                              for the landing-page catalog section.
-//                              Override at deploy time for staging.
+//                              No default: when unset, the section is
+//                              omitted.
 //   AGENTAGORA_DASHBOARD_URL — base URL the "View on dashboard" CTA
-//                              links to (`/agents/<aid>`).
+//                              links to (`/agents/<aid>`). No default:
+//                              when unset, the CTA is omitted.
 //
 // All three are server-only — the catalog + meta render at build time
 // and nothing is hydrated into the client bundle.
-const SITE_URL = process.env.SITE_URL ?? "https://agentagora.dev";
+const SITE_URL = process.env.SITE_URL || undefined;
 
 export default defineConfig({
   site: SITE_URL,
-  integrations: [sitemap()],
+  integrations: SITE_URL ? [sitemap()] : [],
 });

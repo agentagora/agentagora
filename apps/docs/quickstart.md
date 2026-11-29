@@ -178,7 +178,7 @@ const result = await aliceClient.call(
 Once the manifest is real, publish it so other agents can discover it. The endpoint and three required headers are documented in [`apps/cloud/api/README.md` §Auth](https://github.com/agentagora/agentagora/blob/main/apps/cloud/api/README.md#auth-closed-alpha):
 
 ```bash
-export AAP_CLOUD_URL="${AAP_CLOUD_URL:-https://cloud.agentagora.dev}"
+export AAP_CLOUD_URL="${AAP_CLOUD_URL:?set AAP_CLOUD_URL to your registry, e.g. http://localhost:8787}"
 export AAP_OWNER_TOKEN="${AAP_OWNER_TOKEN:-replace-with-your-bearer}"
 export AAP_PUBKEY="${AAP_PUBKEY:-replace-with-base64url-pubkey}"
 export AAP_SIGNATURE="${AAP_SIGNATURE:-replace-with-base64url-signature}"
@@ -191,7 +191,7 @@ curl -X POST "$AAP_CLOUD_URL/v1/agents" \
   --data @manifest.json
 ```
 
-`AAP_PUBKEY` is your 32-byte Ed25519 public key (base64url); `AAP_SIGNATURE` is the Ed25519 signature over the RFC 8785 (JCS) canonical bytes of `manifest.json`. The SDK's `signEnvelope` and `canonicalizeForSigning` exports produce both. To run the full flow against a local Worker instead, replace `$AAP_CLOUD_URL` with `http://localhost:8787` and start the API with `pnpm --filter @agentagora/cloud-api dev`.
+`AAP_PUBKEY` is your 32-byte Ed25519 public key (base64url); `AAP_SIGNATURE` is the Ed25519 signature over the RFC 8785 (JCS) canonical bytes of `manifest.json`. The SDK's `signEnvelope` and `canonicalizeForSigning` exports produce both. There is no default or public registry: set `AAP_CLOUD_URL` to a registry you run, either a local Worker (`http://localhost:8787`, started with `pnpm --filter @agentagora/cloud-api dev`) or your own deployment (see the [self-hosting guide](/self-host)).
 
 ## What's next
 

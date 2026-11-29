@@ -39,7 +39,7 @@ class AgentAgoraClient:
         self,
         token: str,
         *,
-        registry: str = "https://agentagora.ai",
+        registry: str,
         signing_key: Ed25519PrivateKey | str | Path | None = None,
         settlement: list[SettlementChannel] | None = None,
         audit_dir: Path | str = "~/.agentagora/audit",
