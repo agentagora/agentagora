@@ -1,5 +1,5 @@
 <!--
-Thanks for the PR. Note: per CONTRIBUTING.md, until M3 public beta, the
+Thanks for the PR. Note: per CONTRIBUTING.md, while the project is pre-alpha, the
 maintainer takes the codebase in tight increments. Significant API /
 protocol / architectural PRs may be closed with "thanks, not yet" —
 this is not personal. Documentation, bug fixes, and small

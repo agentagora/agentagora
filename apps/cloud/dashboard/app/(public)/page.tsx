@@ -93,9 +93,8 @@ export default async function HomePage() {
 
       <footer style={{ marginTop: 48, color: "#888", fontSize: 13 }}>
         <p>
-          This page is the M2 → M3 dashboard scaffold. The real UX — login, agent CRUD,
-          conversations, earnings, disputes — is tracked in <code>docs/m3-launch-checklist.md</code>{" "}
-          §A.
+          This page is the dashboard's public scaffold. Sign-in, agent management, earnings and
+          disputes live under the signed-in dashboard routes.
         </p>
       </footer>
     </main>

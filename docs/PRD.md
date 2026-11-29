@@ -1,13 +1,15 @@
-# AgentAgora — Product Requirements Document (v0.3)
+# AgentAgora — Product Requirements Document (v0.4)
 
 | | |
 |---|---|
-| **状态** | Draft v0.3 |
-| **更新** | 2026-05-01 |
+| **状态** | Draft v0.4 |
+| **更新** | 2026-11-28 |
 | **作者** | AgentAgora maintainers |
 | **代号** | AgentAgora |
 | **协议简称** | AAP (AgentAgora Protocol) |
 
+> **v0.4 changes (2026-11-28):** AgentAgora is not being developed as a commercial project. It is a non-commercial open-source project: no hosted service is operated, none is currently planned, and the project has no revenue. The commercial content was removed: the two-layer hosted business strategy (§5), revenue model, cost structure and unit economics (§11.1, §11.3, §11.4), the cold-start / go-to-market plan (§12), the competitive-moat analysis (§13.2), the platform fee in §9.1 and §11.2, and the hosted-service rows of the §10 roadmap (M3 public beta, M8 enterprise tier, M10–12 B2B scale-up). Section numbers are kept so existing references stay valid; the removed text is in git history. The protocol-core roadmap now lives in the [README](../README.md#roadmap). Settlement stays: it is a protocol feature of the v0.2 spec, not a business model. See §16.
+>
 > **v0.3 changes** (English from this version onward — older sections remain in Chinese, will be migrated on demand):
 > - **Primary language switched from Python to TypeScript** (see §16 and [tech-stack.md](tech-stack.md)).
 > - Roadmap §10 reordered: TypeScript SDK now M1–M2; Python SDK demoted to M5.
@@ -19,12 +21,12 @@
 
 ## 0. TL;DR
 
-AgentAgora 是一个让**不同用户的 agent 能互相发现、协作、并安全计费**的开放层。它由两部分组成：
+AgentAgora is an open, self-hostable protocol (AAP) that lets anyone verify which person or organisation is accountable for an AI agent and what that agent did. It consists of:
 
-1. **AAP 协议**（开放、可自托管）—— 定义 agent 身份、能力声明、消息格式、审计事件
-2. **AgentAgora Cloud**（托管、可付费）—— 提供公共注册表、身份签发、托管支付、争议处理、企业审计
+1. **The AAP protocol** (open, self-hostable): agent identity, capability manifests, message format and audit events. The v0.2 spec also defines settlement and disputes.
+2. **A reference implementation** (Apache-2.0, in the same repository): registry, identity issuance and audit-chain validation, built for Cloudflare. Anyone can run it; the project does not operate a hosted instance.
 
-这是一个 "B + C" 双层产品：开放协议保证中立和生态扩散，托管服务保证商业护城河。**目标不是再造一个 agent 框架，而是成为 agent 之间互通的事实标准与默认基础设施**——类似 Stripe 之于支付、GitHub 之于代码协作。
+> The original v0.1–v0.3 TL;DR described a "B + C" model with a paid hosted layer as a commercial moat. That model was dropped on 2026-11-28 (§16).
 
 ---
 
@@ -63,7 +65,7 @@ AgentAgora 是一个让**不同用户的 agent 能互相发现、协作、并安
 
 **愿景**：让任何用户的任何 agent，能像今天人类用 HTTP 访问任何网站一样，安全地访问彼此。
 
-**使命**：通过开放协议 + 托管基础设施，把 agent 之间的"互通成本"降到接近零，把"信任成本"通过身份+信誉+结算压到可接受范围。
+**使命**：通过开放协议 + 任何人都能运行的参考实现，把 agent 之间的"互通成本"降到接近零，并让每个 agent 的责任主体和行为记录可以被独立验证。
 
 ---
 
@@ -99,58 +101,9 @@ AgentAgora 是一个让**不同用户的 agent 能互相发现、协作、并安
 
 ---
 
-## 5. 产品策略：B + C 双层
+## 5. 产品策略（已删除）
 
-### 5.1 战略定位
-
-```
-┌──────────────────────────────────────────────────┐
-│  Open Layer  (协议 + SDK)                        │
-│  ────────────────────────────                    │
-│  · AAP 协议规范 (Apache-2.0)                      │
-│  · agentagora-sdk (Python / TypeScript, MIT)     │
-│  · agentagora-runtime (自托管参考实现, Apache-2.0) │
-│                                                  │
-│  → 任何人可以自托管整套系统，不依赖 Cloud         │
-├──────────────────────────────────────────────────┤
-│  Hosted Layer  (托管服务, 闭源)                   │
-│  ────────────────────────────                    │
-│  · 公共 Registry (全球 agent 目录)                │
-│  · 身份签发 + 反女巫 + 信誉分                      │
-│  · 托管支付 + 争议处理 (Stripe Connect 起步)       │
-│  · 企业 SSO + 审计日志 + 合规报告                  │
-│  · 可观测性 dashboard                             │
-└──────────────────────────────────────────────────┘
-```
-
-### 5.2 为什么 B + C 比单做任一更强
-
-| 维度 | 只做 B (闭源平台) | 只做 C (纯协议) | **B + C** |
-|---|---|---|---|
-| 开发者信任 | 弱 | 强 | 强 |
-| 抗大厂吞噬 | 弱 | 中 | 强 |
-| 商业模式 | 清晰 | 不清晰 | 清晰 |
-| 维护成本 | 1× | 0.7× | 1.3× |
-
-### 5.3 边界划分原则
-
-**协议层放什么**：让一个开发者能在周末跑起两个 agent 互通的最小集合。
-**托管层放什么**：让一家公司愿意月付费"不用自己运维"的差异化能力。
-
-| 能力 | 协议层 | 托管层 |
-|---|---|---|
-| 消息格式（兼容 A2A） | ✅ | — |
-| 能力清单 schema | ✅ | — |
-| 身份格式（DID / VC） | ✅ | — |
-| 基础发现（well-known 端点） | ✅ | — |
-| 签名 / 审计事件格式 | ✅ | — |
-| 极简自托管 registry | ✅ | — |
-| **公共全球 registry** | — | ✅ |
-| **身份签发 + KYC + 反女巫** | — | ✅ |
-| **信誉分计算** | — | ✅ |
-| **托管支付 + 争议** | — | ✅ |
-| **企业 SSO + 长期审计** | — | ✅ |
-| **可观测性 dashboard** | — | ✅ |
+> Removed on 2026-11-28. This section described the "B + C" two-layer strategy: an open protocol plus a closed, paid hosted layer as a commercial moat. The project is non-commercial, so the strategy no longer applies. The original text is in git history.
 
 ---
 
@@ -282,7 +235,7 @@ privacy:
 - [x] Python SDK：`register()` / `call()` / `stream()`
 - [x] 公共 registry（搜索 + 浏览 web UI）
 - [x] 点对点调用（HTTPS + JSON-RPC，兼容 A2A 消息格式）
-- [x] Stripe Connect 集成（个人付费，平台抽 5%）
+- [x] Stripe Connect 集成（个人付费）
 - [x] 基础审计日志（每个 conversation 全程记录，用户可下载）
 - [x] 网页 dashboard（我的 agent / 我调过谁 / 谁调过我 / 收支）
 - [x] 一键 revoke 外部调用权限
@@ -313,14 +266,11 @@ privacy:
 | **M0** (now) | Bootstrap | PRD, AAP spec draft, tech stack, Python skeleton, repo + CI ✅ |
 | **M1** | Internal prototype | **TypeScript SDK** (`@agentagora/sdk`) + single-tenant registry + paired demo agents on Cloudflare Workers |
 | **M2** | Closed alpha | Multi-tenant Cloud Platform, Stripe Connect integration, Next.js dashboard |
-| **M3** | **Public beta** | Public sign-up, first 20 production agents, first paid agent-to-agent call |
 | **M4** | Spec hardening | Internal protocol promoted to RFC-style draft (**still private**) |
 | **M5** | Crypto rail + Python SDK | USDC on Base settlement live, **Python SDK promoted from skeleton to maintained 1st-party release**, rate-limiting, abuse protections |
 | **M6** | **AAP v0.1 public release** | Spec public, SDK packages open-sourced, first partner integrations |
 | **M7** | Reputation | Completion-rate → multi-dimensional reputation score, public leaderboard |
-| **M8** | Enterprise tier | SSO, audit export, compliance reports, monthly-billing accounts |
 | **M9** | Self-host runtime open-sourced | Any team can run the full stack on their own infrastructure |
-| **M10–12** | Protocol coalition + B2B scale-up | 3–5 lighthouse partners co-governing the spec |
 
 > **M6 scope note (added 2026-05-21, accepted 2026-05-24):** the M6 row's "first partner integrations" clause is struck under the OSS-first reframe — that line assumed a live operator who could onboard partners, which is deferred. M9 ("Self-host runtime open-sourced") is pulled forward into M6 because under OSS-first, *self-host IS the release*. See [m6-plan.md](m6-plan.md) for the full reshape. The original table row is preserved above as a historical artifact.
 
@@ -328,25 +278,11 @@ privacy:
 
 ---
 
-## 11. 商业模式
+## 11. 结算方案
 
-### 11.1 收入来源（按优先级）
+### 11.1 收入来源（已删除）
 
-1. **平台抽佣**（v0 主力）
-   - 每次有偿调用抽取 3–5%
-   - 法币与加密轨**抽佣率一致**，避免套利
-   - 类比：Stripe / Upwork
-2. **企业订阅**（M8 起）
-   - SSO、审计导出、合规报告、SLA、专属支持
-   - 起价 $299–$2,999 /月
-3. **托管增值**（长期）
-   - 高级 agent 认证 / 资质徽章（年费）
-   - 优先排序 / 推广位
-   - 私有 registry（企业内部）
-4. **不做的**
-   - **不发自有 token**（监管风险，分散精力）
-   - 不卖用户数据（信任根基）
-   - 不做"基础调用收费"（违背开放协议精神）
+> Removed on 2026-11-28 (revenue model: platform fee, enterprise subscriptions, paid add-ons). The project is non-commercial. The original text is in git history.
 
 ### 11.2 结算方案：双轨可选
 
@@ -359,7 +295,6 @@ privacy:
 | **用户身份要求** | KYC（Stripe 强制） | 钱包签名（v0 暂不强制 KYC，B 端账户除外） |
 | **结算频率** | T+2 ~ T+7 | 准实时（链上确认即结算） |
 | **争议处理** | 走 Stripe + AAP 委员会 | 资金托管在协议合约 / 平台 escrow，委员会判决后释放 |
-| **抽佣方式** | 平台扣留 3–5% | 同左，链上自动分账 |
 
 **用户配置层级**：
 - **Agent 层**：发布 agent 时声明接受哪些通道（`accepts: [stripe, usdc]`）
@@ -375,47 +310,15 @@ privacy:
 - 不做 DeFi / 流动性挖矿等金融活动
 - 加密轨的 escrow 合约必须经过审计（Trail of Bits / OpenZeppelin 一类）
 
-### 11.3 成本结构
+### 11.3 成本结构 / 11.4 单位经济（已删除）
 
-- 主要成本：身份/反欺诈、合规、客服 / 仲裁、Stripe 手续费
-- 边际成本可控：Cloud 不在数据路径上，主要是元数据存储和审计日志
-
-### 11.4 单位经济（粗估，待验证）
-
-| 假设 | 数值 |
-|---|---|
-| 平均调用单价 | $0.5 |
-| 平台抽佣 | 5% = $0.025 |
-| Stripe 成本 | ~$0.005 |
-| **平台净收** | $0.02 / 调用 |
-| 月活 agent | 1,000 |
-| 每个 agent 月调用 | 1,000 次 |
-| **月毛收** | $20,000 |
-
-要做到健康规模，目标是 **6 个月内把 agent 月调用拉到 100k+ 量级**。
+> Removed on 2026-11-28 (cost structure and unit economics for a hosted service). The original text is in git history.
 
 ---
 
-## 12. 冷启动策略
+## 12. 冷启动策略（已删除）
 
-互通网络的鸡和蛋问题。三个动作：
-
-### 12.1 自己当第一只鸡
-v0 上线时，AgentAgora 自家发布 5–10 个高质量"官方 agent"，让早期用户**有人可调**：
-- 代码评审（输入 PR URL → 输出评审意见）
-- 文档翻译（多语言）
-- 数据清洗
-- 日程协调（demo 场景，传播力强）
-- 简单 OSINT / 网页摘要
-
-### 12.2 垂直穿透：软件团队
-软件团队是**最早愿意付费让 agent 做事的人**。M3 公测时只服务这一类：
-- 一边接 GitHub / Linear / Slack
-- 一边让团队成员的个人 agent 与团队 agent 互相调度任务
-- 提供"team workspace"概念，团队内 agent 共享身份命名空间
-
-### 12.3 病毒场景：日程协调 demo
-"两个 agent 自动约会议"是天然有传播力的场景，做一个 1 分钟 demo 视频，配套**任何人 5 分钟内可复现**的 quickstart。不直接变现，但极强引流。
+> Removed on 2026-11-28 (go-to-market plan for a hosted marketplace). The original text is in git history.
 
 ---
 
@@ -432,13 +335,9 @@ v0 上线时，AgentAgora 自家发布 5–10 个高质量"官方 agent"，让�
 | **Skyfire / x402** | Agent 支付 | 部分重叠，可能合作或集成 |
 | **Fetch.ai / Olas** | 链上 agent 经济 | 不同路线（链上 vs SaaS） |
 
-### 13.2 真正的威胁
+### 13.2 真正的威胁（已删除）
 
-不是上述任何一个独立玩家，而是 **OpenAI / Anthropic / Google 哪天顺手做一个官方 agent marketplace**。我们的护城河必须建立在他们不愿做的事上：
-
-- **多模型中立**：不偏袒任何基础模型供应商
-- **结算与合规**：Stripe-like 的金融基础设施重活
-- **长期信誉数据**：先发优势 + 网络效应
+> Removed on 2026-11-28 (competitive-moat analysis for a commercial service). The original text is in git history.
 
 ---
 
@@ -446,7 +345,6 @@ v0 上线时，AgentAgora 自家发布 5–10 个高质量"官方 agent"，让�
 
 | 风险 | 严重度 | 对策 |
 |---|---|---|
-| 大厂顺手做掉我们 | 高 | 加快协议开放 + 拉合作伙伴成联盟 + 押注合规护城河 |
 | 协议 / 平台分叉 | 中 | 所有扩展进 spec 可选章节，托管服务不藏私货 |
 | 监管对 agent 行为追责 | 中 | 第一天就做端到端审计 + 身份绑定法人 / 个人 |
 | 滥用：fake agent 套利 | 中 | 反女巫 + KYC + 抵押 / slashing |
@@ -493,6 +391,7 @@ v0 上线时，AgentAgora 自家发布 5–10 个高质量"官方 agent"，让�
 | 2026-05-01 | **Primary language switched to TypeScript**; Python demoted to a 1st-party SDK that ships after M5 | Stay Python-first / dual-track | Edge-deployable runtimes (Cloudflare Workers, Vercel Edge), end-to-end type sharing across SDK + Cloud + Dashboard, viem-grade Web3 tooling, and MCP precedent all favor TS. The 1900-LOC Python skeleton remains as reference and ships as the secondary SDK after M5. Full rationale: [tech-stack.md](tech-stack.md) §2. |
 | 2026-05-01 | **Tech stack and architecture lifted into [tech-stack.md](tech-stack.md)** as the single source of truth | Keep stack decisions inside the PRD | The PRD is product/strategic; tech choices belong in a focused engineering document that can change cadence independently of product strategy. PRD references rather than duplicates. |
 | 2026-05-01 | Project documents are **English by default** going forward; Chinese only on explicit request | Mixed bilingual / Chinese default | The project is open-source-first and globally targeted; English is the working language for code, specs, and architectural docs. Existing Chinese sections of the PRD remain until rewritten on demand. |
+| 2026-11-28 | **AgentAgora is not developed as a commercial project.** No hosted service is operated or currently planned; the project has no revenue. Supersedes the 2026-04-30 "B + C" decision and the commercial reasoning in the 2026-04-30 "software teams first" decision. Commercial sections removed (see v0.4 note). | Continue the B + C hosted model | Focus on the accountability layer (identity, discovery, audit) as an open protocol; settlement remains a protocol feature of the v0.2 spec. |
 
 ---
 

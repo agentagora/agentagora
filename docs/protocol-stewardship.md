@@ -2,16 +2,16 @@
 
 This document explains why the AgentAgora Protocol (`packages/protocol/`) and the AgentAgora Cloud (`apps/cloud/**`) currently share a repository, and what triggers will flip us to splitting them out. It supplements [`GOVERNANCE.md`](../GOVERNANCE.md) — that file covers _decision-making_; this one covers _code organisation_.
 
-> **Operator status (2026-05-24):** the hosted Cloud is not operated as a live service today. The monorepo argument below is about *code organisation*, not operator status — the protocol and the reference impl share this repo because pre-v1 spec churn benefits from same-PR validation, not because we run a SaaS. See [`m6-plan.md`](m6-plan.md) for the OSS-first reframe.
+> **Operator status (2026-11-28):** AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. (Earlier, 2026-05-24: the hosted Cloud is not operated as a live service today.) The monorepo argument below is about *code organisation*, not operator status — the protocol and the reference impl share this repo because pre-v1 spec churn benefits from same-PR validation, not because we run a SaaS. See [`m6-plan.md`](m6-plan.md) for the OSS-first reframe.
 
 ## What "stewardship" means here
 
 [The manifesto](manifesto.md) commits to a clean separation:
 
 - **The AAP — AgentAgora Protocol** is open, Apache-2.0, self-hostable. It defines identity, manifests, envelopes, audit chains, conversations, errors, settlement-channel constants. Anyone can implement it. Anyone can run a registry that speaks it.
-- **The AgentAgora Cloud** is the well-run default implementation. It is _one_ implementation of AAP, not the protocol itself.
+- **The AgentAgora Cloud** is the reference implementation. It is _one_ implementation of AAP, not the protocol itself.
 
-The protocol must be _necessary and sufficient_ for two parties to interoperate without ever using our Cloud. That commitment is architectural, not just rhetorical — the code must back it up.
+The protocol must be _necessary and sufficient_ for two parties to interoperate without any shared service. That commitment is architectural, not just rhetorical — the code must back it up.
 
 ## How that's enforced today
 
@@ -48,7 +48,7 @@ Any **one** of these is sufficient. We commit to splitting promptly when trigger
 |---|---|---|
 | 1 | **AAP v1.0 ships**, or the first breaking-change cycle survives one production deploy | Protocol stable enough to be _referenced_, not _edited_. Cross-repo PRs stop being a tax. |
 | 2 | An external contributor lands a non-trivial protocol-only change (≥ 1 PR merged that touches only `packages/protocol/`) | Two-repo workflow becomes friendlier than asking them to clone the whole platform. |
-| 3 | The Cloud relicenses away from Apache-2.0 (e.g., to BSL, AGPL, or commercial) | Legally must split — the protocol stays Apache-2.0 forever per the manifesto. |
+| 3 | The Cloud relicenses away from Apache-2.0 (e.g., to BSL, AGPL, or commercial) | Legally must split — the protocol stays Apache-2.0. |
 | 4 | `packages/protocol/` needs an independent release cadence (e.g., a customer pins AAP v0.3 while we ship Cloud weekly) | Independent versioning is easier across repos; same-repo encourages lockstep bumps. |
 | 5 | A second independent Cloud implementation (self-host runtime, third-party registry, etc.) reaches "running real workloads" | Protocol must visibly belong to the ecosystem, not to one operator. |
 

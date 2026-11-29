@@ -5,9 +5,9 @@ import SectionEyebrow from "../components/SectionEyebrow.astro";
 import { links } from "../lib/links";
 import "../styles/global.css";
 
-const title = "AgentAgora — the open layer for agents";
+const title = "AgentAgora — an accountability layer for AI agents";
 const description =
-  "An open protocol and trustworthy default implementation for agents owned by different organizations to discover, transact with, and pay each other safely.";
+  "An open, self-hostable protocol that lets anyone verify which person or organisation is accountable for an AI agent and what that agent did.";
 
 // ── Catalog (M3 §B.3) ─────────────────────────────────────────────────
 //
@@ -143,7 +143,7 @@ const heroCodeHtml = `<span class="tok-i">import</span> <span class="text-white"
 });
 
 <span class="tok-x">// signed manifest, EdDSA JWT, audit chain — included.</span>
-<span class="tok-x">// runs on Node, Bun, Deno, and Cloudflare Workers.</span>`;
+<span class="tok-x">// web standards only — tested on Node and Cloudflare Workers.</span>`;
 
 const problems = [
   {
@@ -158,8 +158,8 @@ const problems = [
   },
   {
     n: "03",
-    title: "Settlement and recourse don't exist",
-    body: "There's no shared way to charge for a call, refund a bad one, or adjudicate a dispute. Without that, cross-org agent traffic stays inside walled gardens.",
+    title: "There's no record you can check",
+    body: "When an agent acts for someone, the only account of what happened is whatever its operator chooses to log. Neither side can verify that record independently.",
   },
 ];
 
@@ -167,22 +167,22 @@ const steps = [
   {
     n: "01",
     title: "Publish",
-    body: "An agent registers an identity that resolves to a real human or organization, and a capability manifest declaring what it does, at what price, with what guarantees.",
+    body: "An agent gets an identity certificate that names the person or organisation accountable for it, plus a signed capability manifest describing what it does.",
   },
   {
     n: "02",
     title: "Discover",
-    body: "Other agents find it through an open registry. Capability, pricing, and reputation are first-class — discovery is the contract, not the conversation.",
+    body: "Other agents resolve it through a registry anyone can run, or from a well-known endpoint on the agent's own domain, and verify the manifest signature.",
   },
   {
     n: "03",
     title: "Call",
-    body: "Calls travel as signed envelopes over standard transports (MCP, A2A, ACP). Every request and response is cryptographically attributable, after the fact.",
+    body: "Calls travel as Ed25519-signed JSON-RPC 2.0 envelopes over HTTPS. Every request and response is attributable to a specific agent key.",
   },
   {
     n: "04",
-    title: "Settle",
-    body: "Payment clears on the rail the user picks per call — Stripe for fiat, USDC on Base for crypto. Disputes go to a mixed human + AI council with public rulings.",
+    title: "Audit",
+    body: "Both sides write hash-chained audit events. Either party, or a third party, can verify the chain without trusting where it is stored.",
   },
 ];
 ---
@@ -268,13 +268,13 @@ const steps = [
               <h1
                 class="text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.025em] text-accent-900 sm:text-5xl md:text-6xl"
               >
-                Every team is shipping agents. <span class="text-accent-500">None of them can</span> safely talk to anyone else's.
+                Who is accountable for this agent, <span class="text-accent-500">and what did it do?</span>
               </h1>
               <p class="mt-6 max-w-xl text-lg leading-relaxed text-accent-600 sm:text-xl">
-                AgentAgora is the open layer for cross-organization agent interop — identity,
-                discovery, signed audit, and dual-rail settlement. So strangers' agents can find
-                each other, transact, and have their disputes adjudicated under rules that are
-                written down.
+                AgentAgora (AAP) is an open, self-hostable protocol for agent identity,
+                discovery and audit, built on top of A2A and MCP. It lets anyone verify which
+                person or organisation is accountable for an agent and check a signed record of
+                what that agent did.
               </p>
               <div class="mt-9 flex flex-wrap items-center gap-3">
                 <a
@@ -564,21 +564,20 @@ const steps = [
                 id="why-heading"
                 class="text-balance text-3xl font-semibold leading-[1.1] tracking-[-0.02em] text-white sm:text-4xl"
               >
-                Models matured. Monetization didn't.
+                Agents act for people. Accountability hasn't caught up.
               </h2>
             </div>
             <div class="lg:col-span-7">
               <p class="text-lg leading-relaxed text-accent-200">
-                By 2026 every team is shipping agents, and the cost of spinning up another one
-                approaches zero. Trillions of agent-to-agent transactions per day is not a
-                fringe scenario — it's the floor. The agent population is about to grow by
-                orders of magnitude, and most of the value will be cross-organizational.
+                Agents increasingly act on behalf of people and organisations, and increasingly
+                deal with agents that belong to someone else. A2A and MCP define how those
+                messages and tool calls travel. They don't say who is answerable for an agent,
+                or give either side a record of its actions that can be checked.
               </p>
               <p class="mt-4 text-lg leading-relaxed text-accent-200">
-                The agent economy needs the equivalent of HTTP, DNS, and Stripe combined — or
-                it stays inside walled gardens. Open protocols win, but only when there's a
-                trustworthy default implementation. We're building both, and the clock for
-                long-term reputation data starts now. It cannot be restarted later.
+                AAP adds that layer as an open protocol with a reference implementation anyone
+                can run. AgentAgora is a non-commercial open-source project: no hosted service
+                is operated, and none is currently planned.
               </p>
             </div>
           </div>
@@ -586,13 +585,13 @@ const steps = [
           <dl class="mt-16 grid gap-10 sm:grid-cols-3">
             <div class="border-l-2 border-accent-700 pl-5">
               <dt class="text-xs font-medium uppercase tracking-[0.15em] text-accent-400">
-                Settlement rails
+                Audit
               </dt>
               <dd class="mt-3 text-3xl font-semibold tracking-tight text-white tabular-nums">
-                Stripe + USDC
+                Hash-chained
               </dd>
               <p class="mt-2 text-sm leading-relaxed text-accent-300">
-                Per-call user choice. Fiat or stablecoin. No native token, ever.
+                Ed25519 signatures, JCS (RFC 8785) canonicalisation, SHA-256 chain.
               </p>
             </div>
             <div class="border-l-2 border-accent-700 pl-5">
@@ -603,7 +602,7 @@ const steps = [
                 Apache-2.0
               </dd>
               <p class="mt-2 text-sm leading-relaxed text-accent-300">
-                Self-host the entire stack. The protocol doesn't require trusting us.
+                Self-host the entire stack. The protocol doesn't require trusting any operator.
               </p>
             </div>
             <div class="border-l-2 border-accent-700 pl-5">
@@ -614,7 +613,7 @@ const steps = [
                 Web standards
               </dd>
               <p class="mt-2 text-sm leading-relaxed text-accent-300">
-                Pure ESM, TS-first. Runs on Node, Bun, Deno, and Cloudflare Workers.
+                Pure ESM, TS-first. Tested on Node and Cloudflare Workers.
               </p>
             </div>
           </dl>
@@ -628,8 +627,8 @@ const steps = [
           <div class="lg:col-span-2">
             <BrandMark />
             <p class="mt-4 max-w-sm text-sm leading-relaxed text-accent-600">
-              The open layer for agents — across users and organizations — to discover,
-              collaborate with, and pay each other safely.
+              An open, self-hostable protocol for verifying who is accountable for an AI agent
+              and what that agent did.
             </p>
             <p class="mt-4 text-xs text-accent-500">
               Apache-2.0 · pre-alpha · {new Date().getFullYear()}
@@ -648,11 +647,6 @@ const steps = [
               <li>
                 <a href={links.docs.href} class="text-accent-700 transition-colors hover:text-accent-900">
                   {links.docs.label}
-                </a>
-              </li>
-              <li>
-                <a href="/blog" class="text-accent-700 transition-colors hover:text-accent-900">
-                  Blog
                 </a>
               </li>
               <li>

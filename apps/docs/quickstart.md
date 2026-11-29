@@ -14,10 +14,12 @@ If you just want to see the demo run, skip to "Cross-check it works" — `pnpm i
 
 ## Step 1 — Install the SDK
 
-Add the SDK plus the two dependencies the Node example uses. The SDK itself is ESM-only and runs unchanged on Node, Bun, Deno, and Cloudflare Workers — see [`docs/tech-stack.md` §8](https://github.com/agentagora/agentagora/blob/main/docs/tech-stack.md).
+Add the SDK plus the two dependencies the Node example uses. The SDK itself is ESM-only and uses only web-standard APIs; CI tests it on Node and Cloudflare Workers — see [`docs/tech-stack.md` §8](https://github.com/agentagora/agentagora/blob/main/docs/tech-stack.md).
+
+`@agentagora/sdk` is not published to npm. Work inside a clone of the repository (the examples under `apps/examples/` depend on it with `"workspace:*"`), or build it from source with `pnpm --filter @agentagora/sdk build`. Then add the other two dependencies:
 
 ```bash
-pnpm add @agentagora/sdk zod @hono/node-server
+pnpm add zod @hono/node-server
 ```
 
 A single import line covers everything you'll need below; the public surface is enumerated in [`packages/sdk/src/index.ts`](https://github.com/agentagora/agentagora/blob/main/packages/sdk/src/index.ts).

@@ -24,7 +24,7 @@ The protocol is structured to keep the self-host path open from day one:
 
 - **Self-hosted audit.** Each party already persists its own audit log per §8.3 (90 days minimum). A self-host operator just needs storage and a way to serve `GET /v1/conversations/:id`.
 
-The protocol is **necessary and sufficient** for two parties to interoperate without ever using our Cloud. The Cloud is the lazy, default, well-run option for parties who want one. This is exactly how the web works.
+The protocol is **necessary and sufficient** for two parties to interoperate without any shared service. The reference implementation is one way to run the registry side; the project doesn't operate a hosted instance of it, and none is currently planned.
 
 ## What M9 will add
 

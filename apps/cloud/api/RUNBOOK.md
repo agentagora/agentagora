@@ -2,7 +2,7 @@
 
 Steady-state ops + incident response. First-time provisioning is in [DEPLOY.md](./DEPLOY.md). Commands run from the repo root and assume `wrangler login` has succeeded. The verbose `pnpm --filter @agentagora/cloud-api exec wrangler …` prefix is intentional — copy-paste accuracy beats shell aliases when you're paged.
 
-> **Paged in the first 24 h after launch?** This runbook is broad and comprehensive — slow to scan when half-awake. Go to [`docs/day-0-oncall.md`](../../../docs/day-0-oncall.md) instead: 5 most-likely scenarios, copy-paste commands, no preamble. Come back here once the bleeding stops.
+> **Paged in the first 24 h after deploying your own instance?** This runbook is broad and comprehensive — slow to scan when half-awake. Go to [`docs/day-0-oncall.md`](../../../docs/day-0-oncall.md) instead: 5 most-likely scenarios, copy-paste commands, no preamble. Come back here once the bleeding stops.
 
 ---
 
@@ -554,15 +554,15 @@ pnpm --filter @agentagora/cloud-api exec wrangler tail --search "/v1/stripe/webh
 
 ### 4.3 Latency benchmark as observability proxy
 
-The CI `latency-bench` job starts `wrangler dev` against a fresh build and runs `pnpm --filter @agentagora/cloud-api bench`, producing median + p95 per endpoint and failing the PR on regression. It tests against a local Worker, not production — the only latency gate we have until M3 §A.5 lands a synthetic prod benchmark.
+The CI `latency-bench` job starts `wrangler dev` against a fresh build and runs `pnpm --filter @agentagora/cloud-api bench`, producing median + p95 per endpoint and failing the PR on regression. It tests against a local Worker, not a deployed instance — it is the only latency gate; there is no synthetic benchmark against a deployment.
 
 ### 4.4 What we don't have yet
 
 - **No formal SLO.** "p95 < 200ms" is a PRD §9.3 #4 target, not a paged-on alert.
-- **No on-call rotation.** Maintainer is on-call.
+- **No on-call rotation.** Whoever operates an instance is on call for it.
 - **Status page.** `apps/status/` is a live stateless Worker that probes `UPSTREAM_HEALTHZ` per request and serves HTML at `/` plus JSON at `/status.json`. Deploy with `pnpm --filter @agentagora/status deploy`; monitor via `wrangler tail` against the `@agentagora/status` Worker. Configuration + thresholds are in `apps/status/README.md`.
 - **No prod log aggregation** beyond the Cloudflare dashboard.
 - **No PIT-restore drill** against production D1 (§3.4).
 - **No multi-secret support** for `STRIPE_WEBHOOK_SECRET` (§2.4 brief dual-deploy is the workaround).
 
-These gaps are §D of `docs/m3-launch-checklist.md` — this runbook closes D.1, D.2, and D.3, and acknowledges D.7 + the rest as open.
+These are known gaps for anyone operating an instance of the reference implementation.

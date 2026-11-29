@@ -1,10 +1,10 @@
 # Day-0 oncall playbook
 
-> The first 24 hours after Trigger 2 (quiet launch) or Trigger 3 (public launch). Designed for "page rang at 3am, half-awake, can I diagnose this in 60 seconds?" — not for monthly maintenance. For steady-state ops, see [`apps/cloud/api/RUNBOOK.md`](../apps/cloud/api/RUNBOOK.md).
+> The first 24 hours after you deploy your own instance of the reference implementation. Designed for "page rang at 3am, half-awake, can I diagnose this in 60 seconds?" — not for monthly maintenance. For steady-state ops, see [`apps/cloud/api/RUNBOOK.md`](../apps/cloud/api/RUNBOOK.md).
 >
-> **Owner: maintainer.** Single-maintainer project — the on-call rotation is "you, always."
+> **Owner: whoever operates the instance.** The project itself operates no hosted instance.
 
-If this is M3 launch day, **read this once before launching** so the keys-on-keyboard pattern is fresh. Don't read it for the first time at 3am.
+If you are about to open an instance to users, **read this once beforehand** so the keys-on-keyboard pattern is fresh. Don't read it for the first time at 3am.
 
 ---
 
@@ -63,7 +63,7 @@ pnpm --filter @agentagora/cloud-api exec wrangler tail --status error
 
 ---
 
-### 1.2  GitHub OAuth flow is broken — users can't sign up
+### 1.2  GitHub OAuth flow is broken — users can't sign in
 
 **Smell.** Users in Discussions: "I click Sign in with GitHub and end up on a 503 / blank page / redirect loop." Dashboard `/login` works, but `/login/callback` 5xxs.
 
@@ -83,7 +83,7 @@ pnpm --filter @agentagora/cloud-api exec wrangler tail --search "req=req_<id>"
 
 **Most likely causes (in order):**
 
-1. **Worker secrets cleared.** `wrangler secret list` doesn't show `GITHUB_CLIENT_ID` or `GITHUB_CLIENT_SECRET`. Re-set per launch runbook M.5.
+1. **Worker secrets cleared.** `wrangler secret list` doesn't show `GITHUB_CLIENT_ID` or `GITHUB_CLIENT_SECRET`. Re-set per `docs/self-host-guide.md` §4.
 2. **OAuth callback URL mismatch.** GitHub OAuth app's callback URL doesn't match `https://<your-cloud-url>/v1/auth/github/callback`. Edit the OAuth app at `github.com/settings/developers`.
 3. **`OAUTH_STATE_HMAC_KEY` rotation half-done.** Worker has the new key, dashboard kept the old one (or vice-versa). Both must match; redeploy with consistent values.
 4. **Browser extension / third-party-cookie blocker.** If your Incognito works but the user's regular browser doesn't, ask them to retry in Incognito and report back. Document in the welcome thread on Day 1.

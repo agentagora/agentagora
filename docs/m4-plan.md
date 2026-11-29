@@ -109,7 +109,7 @@ All five M4 decisions are settled. F.1-F.4 went with the recommendations; F.5 wa
 | # | Decision | Notes |
 |---|---|---|
 | F.1 | **IETF RFC style** | Sections: Introduction, Terminology (RFC 2119), normative MUST/SHOULD/MAY, Security Considerations, IANA Considerations placeholder. Phase 3 implements. |
-| F.2 | **Tier 1+2 = AgentAgora-compatible badge** | Tier 3 = "registered peer registry" (M10+). Badge wording lands in compliance suite README in Phase 2. |
+| F.2 | **Tier 1+2 = AgentAgora-compatible badge** | Tier 3 = "registered peer registry" (once registries federate). Badge wording lands in compliance suite README in Phase 2. |
 | F.3 | **CLI provisioner + declarative-seed fallback** | Phase 2 builds `packages/protocol-compliance/src/cli.ts`. `--setup --base-url=…` provisions; `--seed-file=fixtures.json` bypasses for impls that don't yet support publish. |
 | F.4 | **Spec + compliance suite at M6** | Reference impl is already public via M3 repo flip; M6 framing is "protocol becomes referenceable." |
 | F.5 | **Apache-2.0 (single license)** | Maintainer override of CC-BY recommendation. Reduces downstream cognitive load — one license to scan, no per-file headers, identical implementation rights. |

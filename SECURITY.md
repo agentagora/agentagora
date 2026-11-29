@@ -25,7 +25,6 @@ This is a pre-alpha project with a single maintainer. Realistic expectations:
 | Triage and severity assessment | within 14 days |
 | Fix or coordinated disclosure plan | depends on severity |
 
-Once production users exist (after M3 public beta), this policy will tighten.
 
 ## Scope
 
@@ -33,7 +32,7 @@ In scope:
 - The AAP protocol design itself (cryptographic, semantic, or economic flaws)
 - `@agentagora/protocol` and `@agentagora/sdk` packages
 - The `agentagora/agentagora` repository's CI / build pipeline
-- AgentAgora Cloud (when it goes live in M2; not yet deployed)
+- The reference implementation under `apps/` (no hosted instance is operated by the project)
 - Self-host runtime when published (M9)
 
 Out of scope:

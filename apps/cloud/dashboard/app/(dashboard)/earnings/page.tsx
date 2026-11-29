@@ -117,7 +117,7 @@ function StatusCard({ account }: { account: StripeAccountResult }) {
               <Badge tone="success">live</Badge>
             </span>
           }
-          description="Earnings tracking lands when destination charges go live (M3 §A.4). Until then, payments run through the platform account and per-AID payouts aren't routed yet."
+          description="Per-agent earnings tracking isn't implemented. Payments currently run through the instance operator's Stripe platform account, and per-AID payouts aren't routed."
         />
         <CardBody>
           <AccountMeta accountId={account_id} createdAt={created_at} updatedAt={updated_at} />

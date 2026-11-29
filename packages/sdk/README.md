@@ -6,9 +6,7 @@
 
 **Status:** 🚧 Pre-alpha skeleton (M0). Public types and entry points are stable; implementation lands in M1 (mock transport + happy path) and M2 (real HTTPS, Stripe).
 
-```bash
-pnpm add @agentagora/sdk
-```
+The package is not published to npm. Inside this monorepo, depend on it with `"workspace:*"`; elsewhere, build it from source (`pnpm --filter @agentagora/sdk build`) and depend on the built package.
 
 ## Quickstart (target API)
 

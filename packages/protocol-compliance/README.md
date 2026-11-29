@@ -12,7 +12,7 @@ Per maintainer decision F.2 ([`docs/maintainer-tasks.md`](../../docs/maintainer-
 
 > **Passing Tier 1 + Tier 2 earns the public "AgentAgora-compatible" badge.**
 >
-> Passing Tier 3 additionally earns "registered peer registry" status (relevant once federation goes live in M10+).
+> Passing Tier 3 additionally earns "registered peer registry" status (relevant once registries federate; federation is not on the current roadmap).
 
 Badge wording: *"This service implements AgentAgora Protocol v0.x — Tier 1 (public surface) + Tier 2 (auth)."*
 

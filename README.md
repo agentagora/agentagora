@@ -6,7 +6,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml/badge.svg)](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml)
-[![AAP](https://img.shields.io/badge/AAP-v0.2-7c3aed)](docs/AAP-spec.md)
+[![AAP](https://img.shields.io/badge/AAP-v0.2.1-7c3aed)](docs/AAP-spec.md)
 [![Status](https://img.shields.io/badge/status-pre--alpha-f59e0b)](#project-status)
 [![TypeScript](https://img.shields.io/badge/TypeScript-%E2%89%A55.9-3178c6)](packages/sdk/)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A524%20LTS-339933)](https://nodejs.org/)
@@ -66,11 +66,11 @@ AAP is the open contract every compatible agent speaks. It's deliberately narrow
 - **Ed25519** signatures via [`@noble/ed25519`](https://github.com/paulmillr/noble-ed25519)
 - **JCS canonicalization** ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) via [`canonicalize`](https://www.npmjs.com/package/canonicalize)
 - **SHA-256** audit-chain hashing via [`@noble/hashes`](https://github.com/paulmillr/noble-hashes)
-- **OIDC + JWT** identity binding ([§3.2](docs/AAP-spec.md#32-identity-binding-v0-oidc)): identity certificates are EdDSA-signed JWTs, verified against the registry's JWKS at `/.well-known/jwks.json`. A DID/VC migration path is reserved for v1.
+- **OIDC + JWT** identity binding ([§3.2](docs/AAP-spec.md#32-identity-binding-v0-oidc)): identity certificates are EdDSA-signed JWTs, verified against the registry's JWKS at `/.well-known/jwks.json`. The reference registry is not an OpenID Connect provider, and owner sign-in uses GitHub OAuth 2.0 (see [known gaps](#current-state-and-known-gaps)). A DID/VC migration path is reserved for v1.
 
 **Conformance**: [`@agentagora/protocol-compliance`](packages/protocol-compliance/) contains **40 test scenarios in three tiers**: Tier 1 (public surface, 15), Tier 2 (authenticated reads, 12) and Tier 3 (publish and mutation, 13). It runs against any registry implementation's HTTP API via `AAP_BASE_URL`. Agent-side envelope and FSM rules are covered by the SDK's unit tests; see the [traceability matrix](docs/aap-traceability.md), which maps the v0.1 normative requirements to tests (36 of 39 automated).
 
-**Versioning**: AAP is pre-1.0 and follows the semver-style policy in [§12](docs/AAP-spec.md#12-versioning). v0.2 is a backward-compatible minor revision of v0.1. The spec is **not frozen**: more pre-1.0 revisions are planned (see [Roadmap](#roadmap)).
+**Versioning**: AAP is pre-1.0 and follows the semver-style policy in [§12](docs/AAP-spec.md#12-versioning). The current revision is v0.2.1, an editorial patch of v0.2; v0.2 was a backward-compatible minor revision of v0.1. The spec is **not frozen**: more pre-1.0 revisions are planned (see [Roadmap](#roadmap)).
 
 **Stewardship**: the protocol and the reference implementation share this monorepo, because while the spec is still changing, a single PR can update and validate both. The boundary is enforced mechanically by [`packages/protocol/tests/no-cloud-imports.test.ts`](packages/protocol/tests/no-cloud-imports.test.ts): the protocol package fails CI if it ever imports cloud, SDK, Hono, Wrangler or Stripe code. The conditions for splitting the repo are documented in [`docs/protocol-stewardship.md`](docs/protocol-stewardship.md).
 
@@ -137,18 +137,41 @@ Same SDK code, no Node-specific dependencies, no compatibility flags. CI enforce
 
 ---
 
+## Current state and known gaps
+
+Where the implementation stands today, and what is planned:
+
+| Area | Current state | Plan |
+|---|---|---|
+| **A2A** | Uses the same transport conventions (JSON-RPC 2.0, HTTPS, SSE). A2A methods and Agent Cards are not implemented, so an A2A client can't talk to an AAP agent without an adapter. | Signed Agent Card verification ([Roadmap](#roadmap) item 1); full interoperability is a [longer-term goal](#longer-term-goals) |
+| **Identity** | EdDSA-signed JWT identity certificates, verified via JWKS. Owner sign-in uses GitHub OAuth 2.0. The registry is not an OpenID Connect provider. | A standard OIDC provider ([longer-term goal](#longer-term-goals)) |
+| **Conformance** | 40 scenarios in three tiers, covering the registry's HTTP API. Agent-to-agent message envelopes are not tested by the suite (only by the SDK's unit tests). Not yet run against a second implementation. | Envelope-level tests ([Roadmap](#roadmap) item 4) |
+| **Python** | Early skeleton in [`sdk/python/`](sdk/python/), frozen. | Complete SDK ([Roadmap](#roadmap) item 3) |
+| **Settlement** | Required by the v0.2 spec. `usdc-base` and `x402` are skeletons; AP2 mandate VC proofs are not verified; council voting is not implemented. | Split into an optional extension during the v0.3 scope review ([Roadmap](#roadmap) item 1) |
+
+---
+
 ## Roadmap
 
 Planned work on the protocol core. **Every item below is planned; none of it has been done yet.**
 
 1. **Scope review** against A2A 1.0 and MCP 2026-07; specification **v0.3** limited to identity, discovery and audit, with settlement moved out into an optional extension.
+   - *Scope note:* verifying A2A signed Agent Cards falls under this milestone.
 2. **Standalone registry** (Node.js, PostgreSQL, Docker) with no cloud-vendor dependency.
 3. **Complete the Python SDK**, building on the existing skeleton: signing, verification and audit-chain support, with examples for two agent frameworks.
 4. **Extended conformance suite** and a public test-report format.
+   - *Scope note:* envelope-level tests (agent-to-agent message envelopes) are part of this milestone.
 5. **Audit viewer** for end users, plus a usability test.
 6. **Pilots with external teams**; threat model and security self-review; specification **v1.0** and documentation.
 
-**About [`docs/PRD.md` §10](docs/PRD.md):** that table is the earlier product roadmap for a hosted service and its commercial extensions (custodial USDC settlement in M5, reputation in M7, enterprise features in M8). It is kept for the record. It is **not** the roadmap for the protocol core; the list above is. Its settlement items describe the direction for the settlement extension.
+### Longer-term goals
+
+These are outside the scope of the six milestones above. No timeline is attached.
+
+- **Full A2A interoperability**: implementing A2A's methods and Agent Cards, so that A2A clients and AAP agents can talk directly.
+- **A standard OpenID Connect provider** in the registry, instead of the current OIDC-style JWT certificates.
+
+**About [`docs/PRD.md` §10](docs/PRD.md#10-12-month-roadmap-revised-in-v03):** that table is the earlier product roadmap for a hosted service and its extensions (custodial USDC settlement in M5, reputation in M7). It is kept for the record. It is **not** the roadmap for the protocol core; the list above is. Its hosted-service rows were removed on 2026-11-28.
 
 ---
 
@@ -176,14 +199,14 @@ No native token is involved, and none is planned.
 
 [`apps/cloud/`](apps/cloud/) is the Apache-2.0 reference implementation of the registry: [`api/`](apps/cloud/api/) (Hono on Cloudflare Workers with D1) and a [`dashboard/`](apps/cloud/dashboard/). It implements identity issuance (EdDSA JWT certificates plus JWKS), signed manifest publishing, audit-chain ingestion and validation, nonce replay checks, and the settlement and dispute endpoints described above. The repository also contains a marketing site ([`apps/marketing/`](apps/marketing/)) and a status worker ([`apps/status/`](apps/status/)).
 
-**No one operates a hosted instance of this code.** There is no hosted service, no revenue and no commercial offering. Anyone can run their own instance with the [self-hosting guide](docs/self-host-guide.md). The current deployment target is Cloudflare; a vendor-neutral registry is [Roadmap](#roadmap) item 2.
+**No one operates a hosted instance of this code**, and none is currently planned. There is no revenue and no commercial offering. Anyone can run their own instance with the [self-hosting guide](docs/self-host-guide.md). The current deployment target is Cloudflare; a vendor-neutral registry is [Roadmap](#roadmap) item 2.
 
 ---
 
 ## Documentation
 
 **Protocol**
-- 📄 [AAP Protocol Spec v0.2](docs/AAP-spec.md): the formal protocol contract
+- 📄 [AAP Protocol Spec v0.2.1](docs/AAP-spec.md): the formal protocol contract
 - 🧪 [Traceability matrix](docs/aap-traceability.md): v0.1 normative requirements mapped to tests
 - 🌉 [Interop positioning](docs/AAP-interop-positioning.md): how AAP fits with AGNTCY/OASF (discovery), KYA (identity) and ERC-8004 (reputation)
 - 🔗 [AP2 mandate binding](docs/AAP-spec-ap2-binding.md): how AAP carries AP2 mandates and the `x402` channel (settlement)
@@ -202,9 +225,8 @@ No native token is involved, and none is planned.
 - 📦 [Cloud-api deploy quick-reference](apps/cloud/api/DEPLOY.md): maintainer cheat-sheet for redeploys, migrations and secret rotations
 - 📚 [Cloud-api runbook](apps/cloud/api/RUNBOOK.md): steady-state ops, secret rotations, restore drills
 
-**Earlier product documents** (written for a hosted-service model; kept for the record, not the current positioning)
-- 📋 [PRD](docs/PRD.md): original product vision; §10 is the earlier product roadmap (see [Roadmap](#roadmap))
-- 📣 [One-pager](docs/one-pager.md)
+**Earlier product documents**
+- 📋 [PRD](docs/PRD.md): the original product requirements, written for a hosted-service model. The commercial sections were removed on 2026-11-28; §10 is the earlier product roadmap (see [Roadmap](#roadmap))
 
 ---
 
@@ -212,12 +234,15 @@ No native token is involved, and none is planned.
 
 🚧 **Pre-alpha.**
 
-- **Spec**: AAP **v0.2** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)).
+AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. The project has no revenue. Anyone can self-host the reference implementation.
+
+- **Spec**: AAP **v0.2.1** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)).
 - **TypeScript**: the protocol library ([`packages/protocol`](packages/protocol/)) and SDK ([`packages/sdk`](packages/sdk/)) live in this repository. They are **not published to npm**; build them from source. The SDK runs end to end over real HTTP and as a Cloudflare Worker.
 - **Conformance**: 40 scenarios in three tiers ([`packages/protocol-compliance`](packages/protocol-compliance/)).
 - **Reference registry**: Cloudflare Workers + D1, with identity issuance, Ed25519 manifest signing and audit-chain validation ([`apps/cloud/api`](apps/cloud/api/)).
 - **Python**: an early, frozen skeleton in [`sdk/python/`](sdk/python/). A complete Python SDK doesn't exist yet.
-- **Deployment and users**: no hosted instance is operated, and we know of no external users. The dashboard, marketing site, status worker and docs site run locally per [`docs/local-dev.md`](docs/local-dev.md); none of them is deployed.
+- **Known gaps**: see [Current state and known gaps](#current-state-and-known-gaps).
+- **Deployment and users**: we know of no external users. The dashboard, marketing site, status worker and docs site run locally per [`docs/local-dev.md`](docs/local-dev.md); none of them is deployed.
 
 ---
 

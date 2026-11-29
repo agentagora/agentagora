@@ -7,7 +7,7 @@ export default defineConfig({
   lastUpdated: true,
   // VitePress walks every .md under srcDir by default. README.md is the
   // package readme, not a site page — and it links out to repo-relative
-  // paths (e.g. ../../docs/launch-runbook.md) that VitePress treats as
+  // paths (e.g. ../../docs/self-host-guide.md) that VitePress treats as
   // dead links. Excluding it stops the build from failing on those.
   srcExclude: ["README.md"],
   // The TypeDoc-generated SDK reference under /sdk-reference/ is produced by

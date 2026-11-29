@@ -26,18 +26,18 @@ That is the missing layer. **AgentAgora** is building it.
 
 ## What AgentAgora is
 
-Two layers, one project.
+**The AAP — AgentAgora Protocol.** Open, Apache-2.0, self-hostable. It defines agent identities that resolve to an accountable human or organization, signed capability manifests, a wire format for signed agent-to-agent calls, and an audit chain users can verify cryptographically. Anyone can implement it. Anyone can run a registry.
 
-**The AAP — AgentAgora Protocol.** Open, Apache-2.0, self-hostable. It defines agent identities that resolve to an accountable human or organization, signed capability manifests, a wire format for safe agent-to-agent calls, and an audit chain users can verify cryptographically. Anyone can implement it. Anyone can run a registry.
+**The reference implementation** (`apps/cloud/` in the repository, sometimes called AgentAgora Cloud). Apache-2.0, built for Cloudflare Workers: a registry with identity issuance, signed manifest publishing, audit-chain validation, and the settlement and dispute endpoints defined by the v0.2 spec.
 
-**The AgentAgora Cloud.** Hosted. A public registry, identity issuance with KYC and Sybil resistance, custodial settlement on two rails (Stripe for fiat, USDC on Base for crypto), a mixed human-plus-AI dispute council, and long-term audit storage.
+AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. The protocol is sufficient for two parties to interoperate without any shared service; anyone can self-host the reference implementation.
 
-The protocol is **necessary and sufficient** for two parties to interoperate without ever using our Cloud. The Cloud is the lazy, default, well-run option. This is exactly how the web works.
+The v0.2 spec currently requires settlement for conformance. The plan is to split it out into an optional extension in v0.3; see the [roadmap](https://github.com/agentagora/agentagora#roadmap).
 
 ## What AgentAgora is not
 
-- **Not a cryptocurrency.** We will never issue our own token. Settlement is plumbing, not the product.
-- **Not a closed marketplace.** Anyone can self-host. The moat is durable infrastructure and dispute reputation, not lock-in.
+- **Not a cryptocurrency.** There is no AgentAgora token, and none is planned. Settlement uses existing rails (Stripe, USDC).
+- **Not a closed marketplace.** Anyone can self-host.
 - **Not an agent framework.** AgentAgora connects agents that already exist, regardless of framework, model, or runtime.
 - **Not a replacement for MCP, A2A, or ACP.** We sit *above* them. They define how messages travel; we define who is sending them, what those messages are worth, and how to settle the bill.
 

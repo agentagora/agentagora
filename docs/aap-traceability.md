@@ -86,7 +86,7 @@ When a spec clause changes, update both `AAP-spec.md` and the matching row here.
 | Spec line | Level | Requirement | Test |
 |---|---|---|---|
 | `AAP-spec.md:430` | MUST | Every state transition MUST produce a signed audit event | (covered in §6 row above) |
-| `AAP-spec.md:472` | MUST | Each party MUST persist its own audit log locally ≥ 90 days | **Not yet tested** — local-storage retention is implementer-side ops policy, not testable from the wire. Documented as a §11 conformance requirement; auditors verify via spot-check sampling in M10+ federation. |
+| `AAP-spec.md:472` | MUST | Each party MUST persist its own audit log locally ≥ 90 days | **Not yet tested** — local-storage retention is implementer-side ops policy, not testable from the wire. Documented as a §11 conformance requirement; auditors would verify via spot-check sampling once registries federate (federation is not on the current roadmap). |
 | (audit-ingest body shape) | MUST | Cloud-api `POST /v1/audit/ingest` MUST accept `{ events: [...] }` and reject other shapes with `invalid_body` | `tier3-mutation-auth.test.ts` (audit-ingest body validation) + `apps/cloud/api/tests/audit.test.ts` |
 
 ## §9 Settlement
@@ -131,7 +131,7 @@ When a spec clause changes, update both `AAP-spec.md` and the matching row here.
 Three requirements are explicitly listed as "not yet tested" above, with reasons:
 
 1. **§3.4 daily spend cap enforcement** — SDK responsibility, lands in M5 alongside USDC settlement.
-2. **§8.3 90-day local audit retention** — implementer-side ops policy; spot-checked at M10+ federation.
+2. **§8.3 90-day local audit retention** — implementer-side ops policy; would be spot-checked once registries federate (not on the current roadmap).
 3. **§9.5 free-tier no-settlement** — depends on a side-by-side paid+free flow that doesn't exist until M5.
 4. **§11.2 revocation list** — M7+ feature; tracked under PRD §10 Reputation milestone.
 5. **§11.6 PII handling** — responder/SDK concern; cloud-api stores manifests verbatim.

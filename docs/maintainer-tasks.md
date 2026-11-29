@@ -1,8 +1,10 @@
 # Maintainer tasks — things only the human can do
 
-> A focused checklist of every M3-launch task that requires **human action in an external system** (GitHub UI, production Cloudflare, Stripe dashboard, your own sales / outreach motion). Written so you can batch through them in one sitting.
+> A focused checklist of tasks that require **human action in an external system** (GitHub UI, Cloudflare, Stripe dashboard). Written so you can batch through them in one sitting.
 >
-> If a task can be automated by code, it is **not** in this file. See [`docs/m3-launch-checklist.md`](m3-launch-checklist.md) for the full M3 status.
+> If a task can be automated by code, it is **not** in this file.
+>
+> **Status (2026-11-28):** this list was written for a hosted-service launch that is no longer planned. AgentAgora is a non-commercial open-source project and operates no hosted instance, so Groups B–D only apply to someone deploying their own instance. The outreach and first-paid-call items (former M.13, M.14) were removed. "M3 §…" labels refer to the former M3 launch checklist, which was removed on the same date (see git history).
 
 Owner: **maintainer** (single maintainer).
 
@@ -15,12 +17,10 @@ Last updated: 2026-05-05.
 Work top to bottom. Each task has:
 
 - **What** — the actual action
-- **Why** — the M3 checklist link
+- **Why** — the reason it matters
 - **Where** — the external system you'll touch
 - **Acceptance** — "I'm done with this when…"
 - **Time estimate** — rough order-of-magnitude
-
-When you finish one, edit `docs/m3-launch-checklist.md` to flip the marker (`⬜ → ✅`).
 
 The order below is the recommended order — earlier tasks unblock later ones (e.g., B.4 produces a Discussions URL that B.5's roadmap board can link to).
 
@@ -62,7 +62,7 @@ The order below is the recommended order — earlier tasks unblock later ones (e
 
 ## Group B — Pre-deploy ops setup (you need real accounts before launch)
 
-These are the prerequisites the launch runbook §2 assumes are already done.
+These are the prerequisites for deploying an instance; [`docs/self-host-guide.md`](self-host-guide.md) walks through the same steps.
 
 > **Local dry-run first.** Before any of M.3–M.7, walk [`docs/local-dev.md`](local-dev.md). The full stack (cloud-api + dashboard + marketing + SDK demo) runs on your laptop with sandbox secrets and no external accounts — that proves the engine works before you spend time on real provisioning. The local dry-run was verified end-to-end on 2026-05-13.
 
@@ -196,27 +196,6 @@ These are the prerequisites the launch runbook §2 assumes are already done.
   - One-line CHANGELOG entry under "Hardening"
 - **Time:** 30 min (the work) + 2 weeks of waiting
 
-### M.13  Outreach list — 20 lighthouse candidates
-
-> M3 §C.1 — `⬜`
-
-- **What:** build a list of 20 named candidate agent builders (mix: code-review, research assistants, ops/SRE bots, scheduling helpers). For each: name, GitHub or LinkedIn, a one-line "why this person", a personal opener.
-- **Why:** without this, the launch blog post on day one is shouting into the void. PRD §10's "first 20 agents" milestone hinges on it.
-- **Where:** wherever you keep CRM-y notes (private). The output is a private doc, **not** something committed to the repo.
-- **Acceptance:**
-  - 20 names, each with a personal opener
-  - Email template ready (the same template + per-person opener)
-  - Plan: send to first 5 at Trigger 2, the next 15 staggered over the first month after Trigger 3
-- **Time:** 3–5 hours (the slow research kind, not typing kind)
-
-### M.14  First paid agent-to-agent call
-
-> M3 §C.2 — `⬜` (external trigger; can't be self-induced cleanly)
-
-- **What:** observe — not cause — the first real billable call between two parties who aren't you. Could be from M.13's outreach.
-- **Acceptance:** an audit-log row + Stripe charge ID + both dashboards showing it.
-- **Time:** unbounded; this is the M3 success milestone, not a task.
-
 ---
 
 ## Group E — Deferred dependency upgrades (post-launch hardening)
@@ -310,7 +289,7 @@ Modeled on OAuth / OIDC. Sections include: Introduction, Terminology (RFC 2119 k
 
 ### F.2 ✅ "AgentAgora-compatible" badge level
 
-**Decision: Tier 1 + Tier 2 for the public badge; Tier 3 reserved for "registered peer registry" status when federation goes live (M10+).** (Recommendation accepted.)
+**Decision: Tier 1 + Tier 2 for the public badge; Tier 3 reserved for "registered peer registry" status when federation goes live.** (Recommendation accepted.) *(2026-11-28: the "M10+" milestone reference was removed; federation is not on the current roadmap.)*
 
 Badge wording draft: *"This service implements AgentAgora Protocol v0.x — Tier 1 (public surface) + Tier 2 (auth)."* Wired into the suite's README in Phase 2.
 
@@ -393,7 +372,6 @@ Override paths if Cloudflare-only is unacceptable:
 
 ## After all of the above
 
-- Edit `docs/m3-launch-checklist.md` and flip every applicable `⬜ → ✅` / `🟡 → ✅`.
 - Add a "Done" note to this doc with the date you closed each group.
 - Send me (Claude) the URLs from M.1 + M.2 so I can wire them into the README, footer, governance doc, and welcome post.
 

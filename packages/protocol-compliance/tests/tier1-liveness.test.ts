@@ -41,8 +41,8 @@ describe.skipIf(!enabled)("Tier 1 · Liveness", () => {
     if (res.status === 503) {
       // Dev-mode: candidate hasn't configured OIDC. Accepted at Tier 1.
       // (Production deployments should never hit this path — that's
-      // checked at higher tiers / pre-launch self-test in the
-      // launch-runbook.)
+      // checked at higher tiers and by the post-deploy smoke script in
+      // docs/self-host-guide.md §6.8.)
       return;
     }
     expect(res.status, `JWKS endpoint MUST be 200 or 503 (got ${res.status})`).toBe(200);
