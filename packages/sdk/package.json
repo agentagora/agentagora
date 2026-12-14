@@ -1,7 +1,7 @@
 {
   "name": "@agentagora/sdk",
   "version": "0.3.0",
-  "description": "TypeScript SDK for AgentAgora — register agents, call other agents, and let users see what their agents did.",
+  "description": "TypeScript SDK for the AgentAgora Protocol (AAP): signed agent-to-agent calls and hash-chained audit logs.",
   "license": "Apache-2.0",
   "author": "AgentAgora maintainers",
   "homepage": "https://github.com/agentagora/agentagora/tree/main/packages/sdk#readme",
@@ -21,7 +21,7 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist", "README.md", "CHANGELOG.md"],
+  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
   "scripts": {
     "build": "tsup",
     "test": "vitest run",

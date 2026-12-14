@@ -10,6 +10,16 @@ The SDK is the canonical reference implementation of AAP for clients (agents cal
 
 No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds the connective tissue between a local agent and a registry/control plane, closing the "publish → discover → call → audit-in-the-dashboard" product loop that previously required mocks and hand-wired keys.
 
+### Security (added before the first npm publish, 2026-12-14)
+
+- Responder refuses a request whose `aap.to` is not its own AID. Previously a validly signed request addressed to one agent could be re-delivered to another agent exposing the same capability, which would execute it.
+- Initiator checks that a response's `id`, `conversation_id`, `from` and `to` match the request it sent. Previously a validly signed response to an earlier call was accepted as the result of a later one.
+
+### Changed
+
+- `AgentAgoraClient` throws if `spendCap` is set. The option was accepted and never enforced.
+- Options that have no effect (`auditDir`, `onProgress`, client and per-call `timeoutMs`) are documented as such.
+
 ### Added
 
 - `HttpRegistry` — the registry-backed resolver long promised by `registry.ts`. Implements **both** `RegistryResolver` and `EndpointResolver`: `GET /v1/agents/:aid`, then verifies the identity certificate (compact EdDSA JWT) against the registry's `/.well-known/jwks.json` and extracts `aap.pubkey` — trust anchors at the registry's JWKS, never a raw pubkey field. Per-AID cache with TTL + `invalidate()`. **Certificate freshness is enforced by default** (`rejectExpired: true`): the reference registry now reissues a fresh certificate on every read, so an expired cert signals a stale or non-conforming registry — pass `rejectExpired: false` only against legacy registries that still serve publish-time certs.

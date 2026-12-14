@@ -38,7 +38,11 @@ export interface SpendCap {
 }
 
 export interface AgentAgoraClientOptions {
-  /** OIDC bearer for the owner. Required. */
+  /**
+   * OIDC bearer for the owner. Required by the constructor, but not used
+   * by any call path in this release (`publishAgent()` takes its own
+   * `ownerToken`).
+   */
   token: string;
   /**
    * Registry base URL, e.g. `https://registry.example.com`. There is no
@@ -62,14 +66,25 @@ export interface AgentAgoraClientOptions {
   signingKeyId?: string;
   /** Pre-configured settlement channels. */
   settlement?: SettlementChannel[];
-  /** Local audit directory (Node only; ignored on Workers). */
+  /**
+   * Not implemented in this release: ignored. Audit logs are kept in
+   * memory only; persist `getAuditLog(id).events` yourself.
+   */
   auditDir?: string;
-  /** Per-call default timeout in milliseconds. */
+  /**
+   * Not implemented in this release: ignored. Set the timeout on the
+   * transport instead (`HttpTransportOptions.timeoutMs`).
+   */
   timeoutMs?: number;
+  /**
+   * Not implemented in this release. The constructor throws if this is
+   * set, so that a cap is never silently unenforced.
+   */
   spendCap?: SpendCap;
 }
 
 export interface CallOptions {
+  /** Not implemented in this release: ignored. See `HttpTransportOptions.timeoutMs`. */
   timeoutMs?: number;
   /**
    * If set, escrow funds via a configured SettlementChannel before
@@ -86,6 +101,7 @@ export interface CallOptions {
      */
     channel?: string;
   };
+  /** Not implemented in this release: never called (`aap.progress` is not implemented). */
   onProgress?: (progress: { percent: number; message: string }) => void;
   /**
    * Optional AP2 mandates (v0.2) carried as the payment-authorization
@@ -110,6 +126,11 @@ export class AgentAgoraClient {
     if (options.signingKey && !options.signingKeyId) {
       throw new Error("AgentAgoraClient: `signingKeyId` is required when `signingKey` is set");
     }
+    if (options.spendCap) {
+      throw new Error(
+        "AgentAgoraClient: `spendCap` is not implemented in this release and would not be enforced; remove it",
+      );
+    }
     this.options = {
       timeoutMs: 30_000,
       ...options,
@@ -121,7 +142,7 @@ export class AgentAgoraClient {
       ?.env;
     const token = env?.AGENTAGORA_TOKEN;
     if (!token) {
-      throw new Error("AGENTAGORA_TOKEN is not set; run `agentagora login` or set it explicitly");
+      throw new Error("AGENTAGORA_TOKEN is not set");
     }
     return new AgentAgoraClient({
       token,
@@ -309,6 +330,20 @@ export class AgentAgoraClient {
         // anything from the responder in this state). The catch below
         // refunds and re-throws.
         throw new AAPError(ErrorCodes.Unauthorized, "response signature verification failed");
+      }
+      // A valid signature only proves the responder signed *some* envelope.
+      // Bind it to this request, or a response to an earlier call could be
+      // substituted for this one.
+      if (
+        response.id !== requestId ||
+        response.aap.conversation_id !== conversationId ||
+        response.aap.from !== aid ||
+        response.aap.to !== fromAid
+      ) {
+        throw new AAPError(
+          ErrorCodes.Unauthorized,
+          "response does not match the request (id, conversation_id, from or to differ)",
+        );
       }
 
       let snapshotError:
@@ -503,15 +538,15 @@ export class AgentAgoraClient {
     since?: Date;
     status?: ConversationStatus;
   }): AsyncIterable<ConversationSnapshot> {
-    throw new Error("AgentAgoraClient.conversations — implemented in M1 task #6");
+    throw new Error("AgentAgoraClient.conversations is not implemented in this release");
   }
 
   async revoke(_targetAid: string): Promise<void> {
-    throw new Error("AgentAgoraClient.revoke — implemented in M1 task #7");
+    throw new Error("AgentAgoraClient.revoke is not implemented in this release");
   }
 
   async revokeAll(): Promise<void> {
-    throw new Error("AgentAgoraClient.revokeAll — implemented in M1 task #7");
+    throw new Error("AgentAgoraClient.revokeAll is not implemented in this release");
   }
 
   // ----- Lifecycle -----

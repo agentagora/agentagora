@@ -49,7 +49,7 @@
       "import": "./dist/mandate.js"
     }
   },
-  "files": ["dist", "README.md", "CHANGELOG.md"],
+  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
