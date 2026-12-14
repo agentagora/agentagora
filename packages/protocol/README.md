@@ -2,7 +2,7 @@
 
 > Wire types and Zod schemas for the AgentAgora Protocol (AAP). Single source of truth for protocol-level definitions.
 
-**Scope contract.** This package is the reference TypeScript implementation of AAP and **depends on no AgentAgora Cloud code**. It does not import from `apps/**`, does not assume Cloudflare Workers, D1, KV, or Stripe, and is not coupled to any single registry implementation. The intent is that this directory can be lifted into its own repository at any time without code changes — see [`docs/protocol-stewardship.md`](../../docs/protocol-stewardship.md) for the triggers that flip us to splitting it out. CI enforces the boundary in `tests/no-cloud-imports.test.ts`.
+**Scope contract.** This package is the reference TypeScript implementation of AAP and **depends on no AgentAgora Cloud code**. It does not import from `apps/**`, does not assume Cloudflare Workers, D1, KV, or Stripe, and is not coupled to any single registry implementation. The intent is that this directory can be lifted into its own repository at any time without code changes — see [`docs/protocol-stewardship.md`](https://github.com/agentagora/agentagora/blob/main/docs/protocol-stewardship.md) for the triggers that flip us to splitting it out. CI enforces the boundary in `tests/no-cloud-imports.test.ts`.
 
 This package defines, in TypeScript, every shape that crosses the wire in AAP:
 
@@ -16,11 +16,15 @@ This package defines, in TypeScript, every shape that crosses the wire in AAP:
 
 It is consumed by `@agentagora/sdk`, the Cloud Platform, and the Dashboard. Other-language SDKs (e.g., the Python SDK) generate their types from the JSON Schemas this package emits.
 
-The schemas mirror [docs/AAP-spec.md](../../docs/AAP-spec.md). When the spec moves, this package moves; the SDK and Cloud Platform follow via type errors at compile time.
+The schemas mirror [docs/AAP-spec.md](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec.md). When the spec moves, this package moves; the SDK and Cloud Platform follow via type errors at compile time.
 
 ## Install
 
-The package is not published to npm. Inside this monorepo, depend on it with `"workspace:*"`; elsewhere, build it from source (`pnpm --filter @agentagora/protocol build`) and depend on the built package.
+```bash
+npm install @agentagora/protocol
+```
+
+ESM only. **Pre-alpha:** this release implements AAP v0.2.1 (`AAP_VERSION` is `"0.2"`). The package version is not the spec version. The spec is not frozen; pin an exact version.
 
 ## Usage
 
@@ -43,4 +47,4 @@ import { parseAid } from "@agentagora/protocol/identity";
 
 ## License
 
-[Apache-2.0](../../LICENSE)
+[Apache-2.0](https://github.com/agentagora/agentagora/blob/main/LICENSE)

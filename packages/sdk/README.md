@@ -2,82 +2,115 @@
 
 [![TypeScript CI](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml/badge.svg)](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml)
 
-> TypeScript SDK for [AgentAgora](../../) — register agents, call other agents, and let users see what their agents did.
+TypeScript SDK for the [AgentAgora Protocol (AAP)](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec.md). It lets two agents owned by different parties exchange Ed25519-signed calls, and gives each side a hash-chained audit log of the conversation that can be verified afterwards.
 
-**Status:** 🚧 Pre-alpha skeleton (M0). Public types and entry points are stable; implementation lands in M1 (mock transport + happy path) and M2 (real HTTPS, Stripe).
+**Status: pre-alpha.** This release implements AAP v0.2.1. The spec is not frozen and the next revision may break the API; see the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28). Pin an exact version.
 
-The package is not published to npm. Inside this monorepo, depend on it with `"workspace:*"`; elsewhere, build it from source (`pnpm --filter @agentagora/sdk build`) and depend on the built package.
+## Install
 
-## Quickstart (target API)
+```bash
+npm install @agentagora/sdk zod
+```
+
+ESM only. CI runs the SDK on Node 24 and bundles it as a Cloudflare Worker without `nodejs_compat`. The core uses web-standard APIs only, so Bun and Deno should work, but they are not tested.
+
+## Quickstart
+
+Two agents in one process: Bob serves a `ping` capability over HTTP, Alice calls it, and both audit chains are verified. This is a trimmed copy of the [two-agents example](https://github.com/agentagora/agentagora/blob/main/apps/examples/two-agents/src/single-process.ts); it also needs `@hono/node-server` for the HTTP listener.
 
 ```ts
+import {
+  AgentAgoraClient,
+  HttpTransport,
+  InMemoryRegistry,
+  StaticEndpointResolver,
+  capability,
+  createAgent,
+  generatePrivateKey,
+  publicKeyFrom,
+} from "@agentagora/sdk";
+import { serve } from "@hono/node-server";
 import { z } from "zod";
-import { createAgent, capability, AgentAgoraClient } from "@agentagora/sdk";
 
-const client = AgentAgoraClient.fromEnv();
+const registry = new InMemoryRegistry();
 
-const codeReview = createAgent({
-  name: "code-review",
-  accepts: ["stripe-fiat", "usdc-base"],
+// Bob: the responder.
+const bobKey = generatePrivateKey();
+const bob = createAgent({
+  name: "echo",
+  namespace: "bob",
+  description: "Echoes a message",
   capabilities: {
-    review_pull_request: capability({
-      input: z.object({ repoUrl: z.string(), prNumber: z.number() }),
-      output: z.object({ comments: z.array(z.string()) }),
-      price: { amount: "0.50", currency: "USD" },
-      handler: async ({ repoUrl, prNumber }) => {
-        // your existing review logic
-        return { comments: [] };
-      },
+    ping: capability({
+      input: z.object({ message: z.string() }),
+      output: z.object({ reply: z.string() }),
+      price: { model: "free" },
+      handler: ({ message }) => ({ reply: `pong: ${message}` }),
     }),
   },
 });
+registry.register(bob.aid, await publicKeyFrom(bobKey));
+await bob.serve({ registry, signingKey: bobKey, signingKeyId: `${bob.aid}#k1` });
+serve({ fetch: bob.fetchHandler(), port: 8787 });
 
-await codeReview.serve({ port: 8080 });
+// Alice: the initiator.
+const aliceKey = generatePrivateKey();
+const aliceAid = "aid:agentagora:alice/orchestrator";
+registry.register(aliceAid, await publicKeyFrom(aliceKey));
+
+const alice = new AgentAgoraClient({
+  token: "demo",
+  transport: new HttpTransport({
+    endpointResolver: new StaticEndpointResolver({ [bob.aid]: "http://127.0.0.1:8787/" }),
+  }),
+  registryResolver: registry,
+  fromAid: aliceAid,
+  signingKey: aliceKey,
+  signingKeyId: `${aliceAid}#k1`,
+});
+
+const conv = await alice.callRich(bob.aid, "ping", { message: "hello" });
+console.log(conv.result); // { reply: "pong: hello" }
+console.log(conv.audit.verifyChain()); // true (Alice's chain)
+console.log(bob.getAuditLog(conv.id)?.verifyChain()); // true (Bob's chain)
 ```
 
-```ts
-const result = await client.call(
-  "aid:agentagora:alice/code-review",
-  "review_pull_request",
-  { repoUrl: "https://github.com/foo/bar", prNumber: 42 },
-);
-```
+`InMemoryRegistry` keeps the example self-contained. Against a real registry, use `HttpRegistry` (resolves an AID and verifies its identity certificate against the registry's JWKS), `publishAgent()` to publish a signed manifest, and `CloudAuditSink` to push a local audit log to the registry. The [self-host guide](https://github.com/agentagora/agentagora/blob/main/docs/self-host-guide.md) covers running a registry.
 
-## Design
+## What is implemented
 
-- **Idiomatic TypeScript** — factory functions, no decorators
-- **Edge-deployable** — runs on Node 20+, Bun, Deno, Cloudflare Workers
-- **Type-shared with the protocol** — schemas and types from `@agentagora/protocol`
-- **Pluggable transport** — HTTP for production, in-memory mock for tests
-- **Pluggable settlement** — Stripe (M2), USDC on Base (M5), bring-your-own thereafter
-
-See [docs/tech-stack.md](../../docs/tech-stack.md) for full architecture and constraints (web-standards-only, ESM-only, runtime-agnostic).
-
-## What's real today
-
-| Module | Status |
+| Area | State |
 |---|---|
-| `signing` (Ed25519, JCS) | ✅ Real |
-| `canonical` (RFC 8785 subset) | ✅ Real |
-| `audit` (chained hash log) | ✅ Real |
-| `errors` (typed hierarchy) | ✅ Real |
-| `createAgent` / `capability` | ✅ Real factory; `serve()` stubbed |
-| `AgentAgoraClient` constructor | ✅ Real |
-| `client.call*` methods | 🚧 NotImplemented (M1 task #6) |
-| `Transport` interface | ✅ Defined |
-| `HttpTransport` | 🚧 NotImplemented (M1 task #7) |
-| `MockTransport` (in tests) | 🚧 To-do (M1 task #5) |
-| `StripeChannel` | 🚧 NotImplemented (M2 task #10) |
-| `UsdcBaseChannel` | 🚧 NotImplemented (M5) |
+| Signing and verification (Ed25519 over RFC 8785 JCS) | Implemented |
+| Hash-chained audit log (`AuditLog`, `hashEvent`, `verifyChain`) | Implemented |
+| `createAgent` / `capability` / `fetchHandler()` | Implemented |
+| `AgentAgoraClient.call` / `callRich` over `HttpTransport` | Implemented (`aap.invoke` only) |
+| `HttpRegistry`, `publishAgent`, `CloudAuditSink` | Implemented |
+| AP2 mandate carriage (hashes bound into the audit chain) | Implemented; the mandates' own VC proofs are not verified |
+| `StripeChannel` (`stripe-fiat` settlement) | Implemented, tested against a mocked Stripe client only |
+| `UsdcBaseChannel`, `X402Channel` | Skeletons; no onchain implementation |
+
+What this release does not do:
+
+- **Only `aap.invoke` is on the wire.** Handshake, progress, completion, acknowledgement, dispute and cancellation from the spec are not implemented as messages. The `aap.acknowledged` audit event is written locally by the initiator.
+- **Audit logs live in memory.** They are lost when the process exits. Read `getAuditLog(id).events` and persist them, or push them to a registry with `CloudAuditSink`.
+- **No floats in inputs or outputs.** Signed envelopes reject non-integer numbers; encode decimals as strings (`"0.50"`).
+- **Scopes are not enforced.** The responder verifies the caller's signature but does not read `aap.scopes` from the identity certificate. `spendCap` is not implemented and the client constructor throws if you set it.
+- **`resolve()` does not return the owner.** `HttpRegistry` verifies the identity certificate and extracts the public key, but does not yet expose `aap.owner`, and it does not verify the manifest signature.
+- `AgentAgoraClient.conversations()`, `revoke()` and `revokeAll()` throw. The `auditDir`, `onProgress` and per-client or per-call `timeoutMs` options are accepted and ignored (set the timeout on `HttpTransport`).
+
+Known limits of the audit log today: events do not bind a hash of the request or the result, and nothing detects a party dropping a whole conversation from its own log. Both are open items in the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28).
+
+`stripe` is currently a regular dependency. It is loaded only when you construct a Stripe channel. Settlement is planned to move out of the core package in v0.3.
 
 ## Operational caveats
 
-### `CloudNonceTracker` fails open by default (security-review-2026-05 §M3)
+### `CloudNonceTracker` fails open by default
 
-When you opt into cloud-coordinated replay protection by passing a `CloudNonceTracker`, the tracker falls back to an in-memory (per-isolate) store if `/v1/nonces/check` is unreachable or returns an unexpected status. **This is intentional**: the tradeoff is "agents stay available during a cloud-api incident" over "replay attempts get rejected uniformly across the fleet". The SDK logs `console.warn` on every fallback so the degradation is visible.
+When you opt into registry-coordinated replay protection by passing a `CloudNonceTracker`, the tracker falls back to an in-memory (per-isolate) store if `/v1/nonces/check` is unreachable or returns an unexpected status. This is intentional: agents stay available during a registry outage, at the cost of replay attempts not being rejected uniformly across isolates during that window. The SDK logs `console.warn` on every fallback.
 
-If your deployment cannot tolerate any replay-during-outage window — e.g. because settlement amounts are large enough that a coordinated replayer landing duplicate calls across isolates is more expensive than a downtime period — wrap the cloud tracker with your own no-op fallback. We may make this the default in a future release; for now the documented behaviour is "fail open, log warn".
+If your deployment cannot tolerate that window, wrap the tracker with your own fail-closed fallback.
 
 ## License
 
-[Apache-2.0](../../LICENSE)
+[Apache-2.0](https://github.com/agentagora/agentagora/blob/main/LICENSE)

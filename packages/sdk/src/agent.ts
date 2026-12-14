@@ -311,6 +311,19 @@ class AgentImpl implements Agent {
     }
     const { registry, signingKey, signingKeyId } = this.context;
 
+    // 0. Addressee check. The signature covers `aap.to`, so a request signed
+    //    for another agent must be refused here; otherwise anyone who can
+    //    observe it could re-deliver it to a different agent that exposes the
+    //    same capability. Runs before the nonce check so a misaddressed
+    //    request does not consume a nonce.
+    if (envelope.aap.to !== this.aid) {
+      return await this.errorResponse(
+        envelope,
+        ErrorCodes.Unauthorized,
+        `envelope is addressed to ${envelope.aap.to}, not to this agent`,
+      );
+    }
+
     // 0a. Timestamp window enforcement (spec §11.1).
     const nowMs = Date.now();
     const tsMs = Date.parse(envelope.aap.timestamp);
