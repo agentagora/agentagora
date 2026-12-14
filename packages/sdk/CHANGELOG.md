@@ -17,6 +17,8 @@ No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds 
 
 ### Changed
 
+- `HttpRegistry.resolveAgent()` (and `AgentAgoraClient.resolve()`) now return `owner`, `scopes` and `issuer` from the identity certificate. A certificate without `aap.owner` is rejected.
+- `HttpRegistry` certificate validation is stricter: `iss` must match the registry URL (override with the new `issuer` option, or `false` to skip), `kid` is required, a missing `exp` is rejected unless `rejectExpired: false`, and `aud` is checked when the new `audience` option is set. The JWKS cache now expires with `cacheTtlMs` and is refetched once when a certificate names an unknown `kid`.
 - `AgentAgoraClient` throws if `spendCap` is set. The option was accepted and never enforced.
 - Options that have no effect (`auditDir`, `onProgress`, client and per-call `timeoutMs`) are documented as such.
 
