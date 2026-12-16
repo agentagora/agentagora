@@ -11,7 +11,13 @@
  * (in-memory).
  */
 
-import { Ap2, type AuditEvent, type MandatesBlock } from "@agentagora/protocol";
+import {
+  Ap2,
+  type AuditEvent,
+  type MandatesBlock,
+  type RpcRequestEnvelope,
+  type RpcResponseEnvelope,
+} from "@agentagora/protocol";
 import { sha256 } from "@noble/hashes/sha256";
 import { canonicalizeForSigning, canonicalizeJson } from "./canonical.js";
 
@@ -37,6 +43,29 @@ export function hashMandate(mandate: unknown): string {
   const bytes = canonicalizeJson(mandate);
   const digest = sha256(bytes);
   return `sha256:${toHex(digest)}`;
+}
+
+/**
+ * Digest of a signed envelope: SHA-256 over the bytes its signature covers
+ * (the RFC 8785 form of the envelope with `aap.signature.value` cleared).
+ * Whoever holds the envelope can recompute it, and a valid signature on the
+ * envelope is a signature over exactly these bytes. Recorded as
+ * `request_hash` in audit events so a chain states which request it is about.
+ */
+export function hashEnvelope(envelope: RpcRequestEnvelope | RpcResponseEnvelope): string {
+  const cloned = JSON.parse(JSON.stringify(envelope)) as typeof envelope;
+  const sig = cloned.aap.signature;
+  cloned.aap.signature = { alg: sig.alg, key_id: sig.key_id, value: "" };
+  return `sha256:${toHex(sha256(canonicalizeForSigning(cloned)))}`;
+}
+
+/**
+ * Digest of a result value: SHA-256 over its RFC 8785 bytes. Recorded as
+ * `result_hash`. It covers the value only, not the envelope that carried it,
+ * so a record can be checked against a result without the transport message.
+ */
+export function hashResult(result: unknown): string {
+  return `sha256:${toHex(sha256(canonicalizeJson(result)))}`;
 }
 
 /**

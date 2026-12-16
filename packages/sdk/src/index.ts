@@ -27,7 +27,14 @@ export {
   verifyAuditEvent,
   verifyEnvelope,
 } from "./signing.js";
-export { AuditLog, hashEvent, hashMandate, mandateHashes } from "./audit.js";
+export {
+  AuditLog,
+  hashEnvelope,
+  hashEvent,
+  hashMandate,
+  hashResult,
+  mandateHashes,
+} from "./audit.js";
 export {
   AAPError,
   CallRefundedError,
