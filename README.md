@@ -208,7 +208,7 @@ No native token is involved, and none is planned.
 **Protocol**
 - 📄 [AAP Protocol Spec v0.2.1](docs/AAP-spec.md): the formal protocol contract
 - 🧪 [Traceability matrix](docs/aap-traceability.md): v0.1 normative requirements mapped to tests
-- 🌉 [Interop positioning](docs/AAP-interop-positioning.md): how AAP fits with AGNTCY/OASF (discovery), KYA (identity) and ERC-8004 (reputation)
+- 🌉 [Interop notes](docs/AAP-interop-positioning.md): how AAP maps onto AGNTCY/OASF (discovery), KYA (identity) and ERC-8004 (reputation)
 - 🔗 [AP2 mandate binding](docs/AAP-spec-ap2-binding.md): how AAP carries AP2 mandates and the `x402` channel (settlement)
 - 🏛 [Protocol stewardship](docs/protocol-stewardship.md): why the protocol and the reference implementation share this repo, and when they split
 - 🚩 [Manifesto](docs/manifesto.md): what we believe and why ([中文](docs/manifesto.zh-CN.md))
