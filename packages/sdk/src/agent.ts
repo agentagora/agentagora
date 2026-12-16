@@ -24,6 +24,7 @@
  */
 
 import {
+  type AuditEvent,
   AuditEventTypes,
   ErrorCodes,
   type MandatesBlock,
@@ -485,7 +486,7 @@ class AgentImpl implements Agent {
 
     // Audit: invocation completed. The request and result digests make this
     // event a statement of what was asked and what was returned.
-    await writeEvent(log, {
+    const receipt = await writeEvent(log, {
       type: AuditEventTypes.InvocationCompleted,
       actorAid: this.aid,
       privateKey: signingKey,
@@ -499,7 +500,11 @@ class AgentImpl implements Agent {
 
     // 7. Build & sign success response. Echo the requester's wire version so
     //    a v0.1 peer never receives an envelope its validators reject.
-    const response: RpcSuccessResponseEnvelope = {
+    //    The completed event travels back as `aap.receipt`: a statement signed
+    //    by this agent, holding digests only, that the initiator can keep and
+    //    show to a third party. It is not in AAP v0.2.1; a peer that does not
+    //    know the field ignores it. See docs/invocation-records.md.
+    const response: RpcSuccessResponseEnvelope & { aap: { receipt: AuditEvent } } = {
       jsonrpc: "2.0",
       id: envelope.id,
       result: outputResult.data,
@@ -510,6 +515,7 @@ class AgentImpl implements Agent {
         nonce: makeId(),
         from: this.aid as never,
         to: envelope.aap.from,
+        receipt,
         signature: { alg: "EdDSA", key_id: signingKeyId, value: "" },
       },
     };

@@ -1,5 +1,5 @@
 {
-  "description": "Fixed inputs and expected outputs for AAP invocation records. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>.",
+  "description": "Fixed inputs and expected outputs for AAP invocation records and the receipt returned in the response. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>.",
   "keys": {
     "initiator_public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
     "responder_public_key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
@@ -75,5 +75,45 @@
   "responder_event_hashes": [
     "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
     "sha256:0fd0cf4432316d5e819bd72755aa12fbd7cdd459d4bf45a88f471a8955c1887d"
-  ]
+  ],
+  "response": {
+    "jsonrpc": "2.0",
+    "id": "req_0001",
+    "result": {
+      "reply": "pong: hello",
+      "echoedMessage": "hello"
+    },
+    "aap": {
+      "version": "0.1",
+      "conversation_id": "conv_0001",
+      "timestamp": "2026-12-16T12:00:00.300Z",
+      "nonce": "nonce_0002",
+      "from": "aid:example:bob/echo",
+      "to": "aid:example:alice/orchestrator",
+      "receipt": {
+        "event_id": "evt_0002",
+        "conversation_id": "conv_0001",
+        "type": "aap.invocation.completed",
+        "timestamp": "2026-12-16T12:00:00.200Z",
+        "actor_aid": "aid:example:bob/echo",
+        "previous_event_hash": "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
+        "data": {
+          "capability": "ping",
+          "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b",
+          "result_hash": "sha256:02b2cb98d56630ff180ab5219876f7590d0a9271e4609466b4f8c39cffccd429"
+        },
+        "signature": {
+          "alg": "EdDSA",
+          "key_id": "aid:example:bob/echo#k1",
+          "value": "HKUKaBc_ml1n3GLaR5aOj1zcrAFYJfT6pzSOQVa2UBGunnBhUxKi3-9T4b8WP-QxsgQNM4Xysx3bygK2FXc_CA"
+        }
+      },
+      "signature": {
+        "alg": "EdDSA",
+        "key_id": "aid:example:bob/echo#k1",
+        "value": "_F2tgDEpP7BMltp1J0Pu0xB3Y5zEBdk8PEAye9FWErdEzo-XOgK0mGQXAxMd0r5SjTYRbL5IkP4GMeZ1fd5UDg"
+      }
+    }
+  },
+  "receipt_hash": "sha256:0fd0cf4432316d5e819bd72755aa12fbd7cdd459d4bf45a88f471a8955c1887d"
 }
