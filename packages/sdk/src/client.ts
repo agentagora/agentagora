@@ -23,7 +23,7 @@ import {
 } from "@agentagora/protocol";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
-import { AuditLog, mandateHashes } from "./audit.js";
+import { AuditLog, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
 import { HttpRegistry, type ResolvedAgent } from "./cloud.js";
 import type { ConversationSnapshot } from "./conversation.js";
 import { AAPError, CallRefundedError } from "./errors.js";
@@ -319,6 +319,7 @@ export class AgentAgoraClient {
         },
       };
       await signEnvelope(request, { privateKey: signingKey, keyId: signingKeyId });
+      const requestHash = hashEnvelope(request);
 
       const response = await transport.send(request);
 
@@ -366,7 +367,9 @@ export class AgentAgoraClient {
           actorAid: fromAid,
           privateKey: signingKey,
           keyId: signingKeyId,
-          data: { responder: aid },
+          // The same two digests the responder records on completion, so
+          // the two chains can be compared event against event.
+          data: { responder: aid, request_hash: requestHash, result_hash: hashResult(result) },
         });
       }
 

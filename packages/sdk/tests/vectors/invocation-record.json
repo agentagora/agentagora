@@ -1,0 +1,79 @@
+{
+  "description": "Fixed inputs and expected outputs for AAP invocation records. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>.",
+  "keys": {
+    "initiator_public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+    "responder_public_key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "req_0001",
+    "method": "aap.invoke",
+    "params": {
+      "capability": "ping",
+      "input": {
+        "message": "hello"
+      }
+    },
+    "aap": {
+      "version": "0.1",
+      "conversation_id": "conv_0001",
+      "timestamp": "2026-12-16T12:00:00.000Z",
+      "nonce": "nonce_0001",
+      "from": "aid:example:alice/orchestrator",
+      "to": "aid:example:bob/echo",
+      "signature": {
+        "alg": "EdDSA",
+        "key_id": "aid:example:alice/orchestrator#k1",
+        "value": "M-9lwyzPvyeYurHYzH8lCB0syvLou85DqwWjk-4kTnpjOoA_H8lE41ejMFVxeF1cyhQP9LtZ-0IR8FASnXt-Cg"
+      }
+    }
+  },
+  "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b",
+  "result": {
+    "reply": "pong: hello",
+    "echoedMessage": "hello"
+  },
+  "result_hash": "sha256:02b2cb98d56630ff180ab5219876f7590d0a9271e4609466b4f8c39cffccd429",
+  "responder_events": [
+    {
+      "event_id": "evt_0001",
+      "conversation_id": "conv_0001",
+      "type": "aap.invocation.started",
+      "timestamp": "2026-12-16T12:00:00.100Z",
+      "actor_aid": "aid:example:bob/echo",
+      "previous_event_hash": null,
+      "data": {
+        "capability": "ping",
+        "from": "aid:example:alice/orchestrator",
+        "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b"
+      },
+      "signature": {
+        "alg": "EdDSA",
+        "key_id": "aid:example:bob/echo#k1",
+        "value": "Qt1lysxl_eKCuDrf1VTG1J0CHbUf8BH1rVlbbZhosic-3C8xM-Q-g_p3tXBGUGJyAFBsZflQJg7a69MIP02VBA"
+      }
+    },
+    {
+      "event_id": "evt_0002",
+      "conversation_id": "conv_0001",
+      "type": "aap.invocation.completed",
+      "timestamp": "2026-12-16T12:00:00.200Z",
+      "actor_aid": "aid:example:bob/echo",
+      "previous_event_hash": "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
+      "data": {
+        "capability": "ping",
+        "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b",
+        "result_hash": "sha256:02b2cb98d56630ff180ab5219876f7590d0a9271e4609466b4f8c39cffccd429"
+      },
+      "signature": {
+        "alg": "EdDSA",
+        "key_id": "aid:example:bob/echo#k1",
+        "value": "HKUKaBc_ml1n3GLaR5aOj1zcrAFYJfT6pzSOQVa2UBGunnBhUxKi3-9T4b8WP-QxsgQNM4Xysx3bygK2FXc_CA"
+      }
+    }
+  ],
+  "responder_event_hashes": [
+    "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
+    "sha256:0fd0cf4432316d5e819bd72755aa12fbd7cdd459d4bf45a88f471a8955c1887d"
+  ]
+}

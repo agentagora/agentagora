@@ -10,6 +10,10 @@ The SDK is the canonical reference implementation of AAP for clients (agents cal
 
 No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds the connective tissue between a local agent and a registry/control plane, closing the "publish → discover → call → audit-in-the-dashboard" product loop that previously required mocks and hand-wired keys.
 
+### Added (before the first npm publish, 2026-12-16)
+
+- **Invocation records.** The responder's `aap.invocation.started` and `aap.invocation.completed` events and the initiator's `aap.acknowledged` event now carry `request_hash` (digest of the signed request envelope); the last two also carry `result_hash` (digest of the result value). A chain now states what was asked and what came back, and the two parties' chains can be compared. New exports `hashEnvelope` and `hashResult`. Design and limits in `docs/invocation-records.md`; test vectors in `tests/vectors/invocation-record.json`.
+
 ### Security (added before the first npm publish, 2026-12-14)
 
 - Responder refuses a request whose `aap.to` is not its own AID. Previously a validly signed request addressed to one agent could be re-delivered to another agent exposing the same capability, which would execute it.

@@ -38,7 +38,7 @@ import {
 import type { z } from "zod";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
-import { AuditLog, mandateHashes } from "./audit.js";
+import { AuditLog, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
 import type { RegistryResolver } from "./registry.js";
 import { signEnvelope, verifyEnvelope } from "./signing.js";
 import type { MockTransport, Transport } from "./transport.js";
@@ -443,14 +443,21 @@ class AgentImpl implements Agent {
       }
     }
 
-    // Audit: invocation started. Bind any mandate hashes into the chain.
+    // Audit: invocation started. Bind the request and any mandate hashes
+    // into the chain, so the record states which signed request it is about.
+    const requestHash = hashEnvelope(envelope);
     const log = this.logFor(envelope.aap.conversation_id);
     await writeEvent(log, {
       type: AuditEventTypes.InvocationStarted,
       actorAid: this.aid,
       privateKey: signingKey,
       keyId: signingKeyId,
-      data: { capability: capName, from: envelope.aap.from, ...mandateHashData },
+      data: {
+        capability: capName,
+        from: envelope.aap.from,
+        request_hash: requestHash,
+        ...mandateHashData,
+      },
     });
 
     // 5. Run handler.
@@ -476,13 +483,18 @@ class AgentImpl implements Agent {
       );
     }
 
-    // Audit: invocation completed.
+    // Audit: invocation completed. The request and result digests make this
+    // event a statement of what was asked and what was returned.
     await writeEvent(log, {
       type: AuditEventTypes.InvocationCompleted,
       actorAid: this.aid,
       privateKey: signingKey,
       keyId: signingKeyId,
-      data: { capability: capName },
+      data: {
+        capability: capName,
+        request_hash: requestHash,
+        result_hash: hashResult(outputResult.data),
+      },
     });
 
     // 7. Build & sign success response. Echo the requester's wire version so
