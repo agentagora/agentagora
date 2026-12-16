@@ -1,126 +1,94 @@
-# AAP interop positioning — OASF/AGNTCY · KYA · ERC-8004
+# AAP interop notes: OASF/AGNTCY, KYA, ERC-8004
 
 | | |
 |---|---|
-| **Status** | Informational — positioning + bridge designs, not normative spec text |
-| **Created** | 2026-07-02 |
-| **Relates to** | [`AAP-spec.md`](AAP-spec.md) §1 (layering), §3 (identity), §5 (discovery), §8 (audit) |
+| **Status** | Informational. Field mappings and bridge designs, not normative spec text |
+| **Created** | 2026-07-02, rewritten 2026-12-16 |
+| **Relates to** | [`AAP-spec.md`](AAP-spec.md) §3 (identity), §4 (manifest), §5 (discovery), §8 (audit) |
 
-## 0. Stance: bridge, not fortress
+Three other efforts each cover a layer that AAP also touches: AGNTCY's agent
+directory (discovery), the "Know Your Agent" vocabulary (identity) and
+ERC-8004 (on-chain reputation). This document records how AAP's artifacts map
+onto theirs. Every bridge here is optional. A deployment that uses none of
+them is complete.
 
-By mid-2026 the agent-trust landscape has crowded: **AGNTCY** (Cisco → Linux
-Foundation) ships a capability-centric agent directory on OASF; a dozen vendors
-compete to define **KYA** ("Know Your Agent") identity verification; and
-**ERC-8004** ("Trustless Agents") runs on-chain identity/reputation/validation
-registries with six-figure agent registrations. Each occupies one layer AAP
-also touches. None of them provides AAP's core: **an escrow-backed transaction
-lifecycle with dual-sided, tamper-evident audit and dispute resolution, on
-fiat-first rails, self-hostable end to end.**
+Only the ERC-8004 feedback file in §3 is implemented. §1 and §2 are designs.
+The [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28)
+may change the manifest, the identity model and where settlement lives, and
+these notes will follow it.
 
-The strategic consequence: AAP should **interoperate with each of these at the
-layer they own**, and stay the layer where the business actually happens.
-Every bridge below is additive and optional — a pure-AAP deployment (e.g. an
-EU enterprise wanting nothing on-chain) remains fully functional.
+## 1. Discovery: AAP manifests and OASF records
 
-## 1. Discovery: AAP manifests ↔ OASF records (AGNTCY ADS)
-
-AGNTCY's Agent Directory Service solves discovery-at-scale — the gap our own
-spec acknowledges (§5 is a single registry; federated discovery is future
-work). OASF records and AAP manifests describe overlapping things:
+AGNTCY's Agent Directory Service stores OASF records. AAP §5 defines a single
+registry and leaves federated discovery open. The two formats describe
+overlapping things:
 
 | OASF record (v1.0.0) | AAP manifest | Notes |
 |---|---|---|
-| `name` / `description` / `authors` | `aid` / `description` / (owner via identity cert) | AID carried in `annotations["aap.aid"]` |
-| `version` / `schema_version` / `created_at` | `manifest_version` (+ publish timestamp) | |
-| `skills` (taxonomy) | `capabilities[].name` | OASF skills are a classification taxonomy; AAP capabilities carry executable contracts |
-| `locators` | `endpoints.rpc` | AAP endpoint as a locator entry |
-| `modules` (extensions) | **`aap.v1` module** → pricing, SLA, `accepts` (settlement channels), privacy, signed manifest | The commercial fields OASF deliberately does not model |
-| record signing (content-addressed, OCI) | JCS + Ed25519 manifest signature | Both sign; formats differ — dual-sign when publishing to both |
+| `name` / `description` / `authors` | `aid` / `description` / owner from the identity certificate | The AID can be carried in `annotations["aap.aid"]` |
+| `version` / `schema_version` / `created_at` | `manifest_version` and the publish timestamp | |
+| `skills` (taxonomy) | `capabilities[].name` | OASF skills classify an agent. AAP capabilities carry input and output schemas |
+| `locators` | `endpoints.rpc` | The AAP endpoint becomes one locator entry |
+| `modules` (extensions) | an `aap.v1` module | Holds what OASF does not model: the signed manifest, and pricing, SLA and `accepts` while those remain manifest fields |
+| record signing (content-addressed, OCI) | JCS + Ed25519 manifest signature | Both sign, in different formats. A record published to both is signed twice |
 
-**Bridge design (both directions):**
+Design, not implemented:
 
-- **Publish out:** an AAP registry (or the SDK) can render a manifest as an
-  OASF record whose `aap.v1` module embeds the full signed manifest. AAP
-  agents become discoverable in the AGNTCY directory *with* their prices,
-  SLAs, and settlement channels attached — the fields a hiring orchestrator
-  actually needs and ADS alone doesn't provide.
-- **Resolve in:** `HttpRegistry` can gain an ADS backend that accepts any OASF
-  record carrying a valid `aap.v1` module (signature verified against the
-  embedded manifest, identity certificate resolved per AAP §3).
+- **Publish out.** A registry or the SDK renders a manifest as an OASF record
+  whose `aap.v1` module embeds the full signed manifest, so the agent can be
+  found in an AGNTCY directory and still be verified the AAP way.
+- **Resolve in.** `HttpRegistry` gains a directory backend that accepts an
+  OASF record only if it carries an `aap.v1` module whose manifest signature
+  verifies and whose identity certificate resolves per AAP §3.
 
-**Positioning line:** *AGNTCY finds you an agent; AAP lets you safely hire it.*
+## 2. Identity: AAP identity certificates and KYA
 
-## 2. Identity: AAP identity certificates ↔ KYA
-
-KYA frameworks (Sumsub, Trulioo, Billions, Visa TAP, Microsoft Entra Agent ID)
-converge on three questions. AAP already answers each with a concrete,
-verifiable artifact:
+"Know Your Agent" frameworks ask three questions. AAP answers the first two
+with an artifact a verifier can check, and the third only in part:
 
 | KYA question | AAP artifact |
 |---|---|
-| **Who is this agent?** (identity) | AID + registry-issued identity certificate (EdDSA JWT, `sub` = AID, `aap.pubkey`), reissued fresh on every read |
-| **Who controls it?** (authority) | `aap.owner` (accountable human/org — manifesto principle five), `aap.scopes` incl. spend caps (`agent.spend:100usd/day`), TOFU pubkey pinning |
-| **Can it be trusted?** (reputation) | Chain-hashed dual-sided audit trail today; reputation scoring at M7 |
+| Who is this agent? | The AID and the registry-issued identity certificate (EdDSA JWT, `sub` = AID, `aap.pubkey`) |
+| Who controls it? | `aap.owner`, the accountable person or organisation, and `aap.scopes`. The owner is an OIDC subject asserted by the registry; how strongly it is verified is an open question in the scope review (B1) |
+| Can it be trusted? | Not answered by AAP. The hash-chained audit trail is evidence that a reputation system could consume |
 
-**Bridge design:** AAP's identity certificate is already a KYA-shaped
-attestation. Two additive steps make it ecosystem-legible:
+One design idea, not implemented and not reserved in the spec: an optional
+claim in the identity certificate that carries owner-verification
+attestations from external providers. It belongs to the same scope review
+question (B1).
 
-1. **Vocabulary alignment** — document the mapping above so KYA-consuming
-   merchants/gateways (e.g. bot-defense that admits "verified agents") can
-   accept an AAP identity certificate as KYA evidence.
-2. **Third-party attestation slot** — KYA vendors verify *owners* (KYC ⊂ KYA).
-   Reserve an optional `aap.attestations[]` claim so a registry can embed
-   owner-verification attestations from external KYA providers. They become
-   certification *suppliers* to AAP registries, not competitors.
+DID and VC formats remain a placeholder in AAP §3.3.
 
-DID/VC formalization remains reserved for AAP v1 (§3.3) — the KYA field's
-convergence on DID/VC vocabulary is an argument for keeping that slot warm,
-not for rushing it: v0.2's mandate carriage already handles W3C VC payloads.
+## 3. Reputation: AAP audit chains as ERC-8004 feedback evidence
 
-## 3. Reputation: AAP audit chains → ERC-8004 bridge
+ERC-8004 keeps on-chain registries for agent identity and feedback. A
+feedback entry points to an off-chain file, and that file's schema has
+optional fields for task identifiers and a `proofOfPayment`. An AAP audit
+chain can be referenced from that file, so a feedback entry can be checked
+against a signed record of the conversation it rates.
 
-ERC-8004's Reputation Registry has real network effects (170k+ registered
-agents, 150k+ feedback records within months) but a known weakness: feedback
-is only as good as its evidence. AAP has exactly the missing evidence — a
-signed, dual-sided, hash-chained record of what actually happened, including
-settlement. The EIP's off-chain feedback schema **already reserves optional
-fields for A2A task identifiers and x402 `proofOfPayment`** — AAP slots in
-natively:
+Implemented in the SDK as `buildErc8004Feedback` (`packages/sdk/src/erc8004.ts`).
+It builds the off-chain file, its keccak-256 hash and the suggested call
+arguments. It contains no chain client: the caller hosts the file and submits
+the transaction with their own tooling.
 
-**Bridge design (write path, optional, post-`SETTLED`):**
-
-1. The agent registers once in the ERC-8004 Identity Registry; its
-   registration file lists `services: [{ "name": "AAP", "endpoint": <manifest URL> }]`
-   and `supportedTrust: ["reputation"]`.
-2. After a conversation reaches `SETTLED`, the **initiator** (never the
-   responder's owner — satisfying the EIP's "feedback submitter MUST NOT be
-   the agent owner") may call
+1. The agent registers once in the ERC-8004 Identity Registry. Its
+   registration file lists `services: [{ "name": "AAP", "endpoint": <manifest URL> }]`.
+2. After the conversation ends, the initiator may call
    `giveFeedback(agentId, value, valueDecimals, tag1=<capability>, tag2, endpoint, feedbackURI, feedbackHash)`.
-3. `feedbackURI` points to a signed off-chain feedback file that embeds the
-   AAP evidence: `conversation_id`, both parties' audit-chain head hashes,
-   the mandate hashes (v0.2 §6.5), and — for x402-settled calls — the
-   settlement tx as `proofOfPayment`.
+   The initiator submits, never the responder's owner, because ERC-8004
+   forbids feedback from the agent's own owner.
+3. `feedbackURI` points to the off-chain file, which embeds the
+   `conversation_id`, the head hash of the initiator's audit chain, any
+   mandate hashes (AAP §6.5) and, when there is one, a settlement reference
+   as `proofOfPayment`.
 
-Anyone can then verify an ERC-8004 feedback entry against the underlying AAP
-audit chain: **star ratings backed by cryptographic receipts.** AAP-attested
-feedback becomes the highest-evidence tier in that ecosystem, and ERC-8004's
-distribution becomes a showcase for AAP conversations.
+Limits:
 
-**Read path (later, M7):** AAP reputation scoring MAY ingest ERC-8004
-`getSummary()` signals as one input, weighted below AAP-native evidence.
-
-**Non-goals:** no token (unchanged, ever); the bridge is client-side and
-optional; EU/regulated deployments can run reputation entirely off-chain.
-
-## 4. Sequencing
-
-| Bridge | When | Shape |
-|---|---|---|
-| This document (positioning) | now | done |
-| OASF `aap.v1` module spec + ADS resolve backend | with federated-discovery work | additive SDK/registry feature |
-| KYA vocabulary mapping (publishable page) + `aap.attestations[]` reservation | M8 (enterprise) or on first merchant-gateway demand | doc + optional claim |
-| ERC-8004 feedback writer (SDK helper) | alongside **M7 reputation** — see the M7 re-evaluation memo | small client-side module |
-
-None of these change the wire protocol; all are additive. The order of
-magnitude that matters: each bridge converts a potential competitor's network
-into distribution for the layer only AAP provides.
+- The file carries the initiator's chain only. It shows what the initiator
+  recorded, not that the responder agrees. See C2 in the scope review.
+- The design assumes a conversation that reached `SETTLED`. If the scope
+  review moves settlement into an extension (A1), this section moves with it
+  or is restated for conversations without settlement.
+- Nothing here requires a chain. A deployment that wants nothing on-chain
+  ignores this section.
