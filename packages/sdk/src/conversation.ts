@@ -6,7 +6,7 @@
  * `client.callRich()` and `client.conversations()`.
  */
 
-import type { ConversationStatus } from "@agentagora/protocol";
+import type { AuditEvent, ConversationStatus } from "@agentagora/protocol";
 import type { AuditLog } from "./audit.js";
 
 /**
@@ -40,5 +40,12 @@ export interface ConversationSnapshot {
   readonly result: unknown;
   readonly error: { code: number; message: string; data?: Record<string, unknown> } | undefined;
   readonly audit: AuditLog;
+  /**
+   * The responder's signed `aap.invocation.completed` event, when the
+   * responder returned one. It holds digests of the request and the result
+   * and has been checked against both. Undefined for a failed call or a
+   * responder that does not send receipts.
+   */
+  readonly receipt?: AuditEvent;
   readonly refund?: ConversationRefund;
 }
