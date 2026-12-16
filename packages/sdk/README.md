@@ -75,7 +75,7 @@ console.log(conv.audit.verifyChain()); // true (Alice's chain)
 console.log(bob.getAuditLog(conv.id)?.verifyChain()); // true (Bob's chain)
 ```
 
-`InMemoryRegistry` keeps the example self-contained. Against a real registry, use `HttpRegistry` (resolves an AID and verifies its identity certificate against the registry's JWKS), `publishAgent()` to publish a signed manifest, and `CloudAuditSink` to push a local audit log to the registry. The [self-host guide](https://github.com/agentagora/agentagora/blob/main/docs/self-host-guide.md) covers running a registry.
+`InMemoryRegistry` keeps the example self-contained. Against a real registry, use `HttpRegistry` (resolves an AID, verifies its identity certificate against the registry's JWKS, and returns the accountable `owner` named in it), `publishAgent()` to publish a signed manifest, and `CloudAuditSink` to push a local audit log to the registry. The [self-host guide](https://github.com/agentagora/agentagora/blob/main/docs/self-host-guide.md) covers running a registry.
 
 ## What is implemented
 
@@ -96,7 +96,7 @@ What this release does not do:
 - **Audit logs live in memory.** They are lost when the process exits. Read `getAuditLog(id).events` and persist them, or push them to a registry with `CloudAuditSink`.
 - **No floats in inputs or outputs.** Signed envelopes reject non-integer numbers; encode decimals as strings (`"0.50"`).
 - **Scopes are not enforced.** The responder verifies the caller's signature but does not read `aap.scopes` from the identity certificate. `spendCap` is not implemented and the client constructor throws if you set it.
-- **`resolve()` does not return the owner.** `HttpRegistry` verifies the identity certificate and extracts the public key, but does not yet expose `aap.owner`, and it does not verify the manifest signature.
+- **The manifest signature is not verified on resolve.** `HttpRegistry` verifies the identity certificate and returns the owner, scopes and public key from it, but takes the manifest (including the endpoint) as the registry returns it. The registry checks the signature at publish time and does not store it.
 - `AgentAgoraClient.conversations()`, `revoke()` and `revokeAll()` throw. The `auditDir`, `onProgress` and per-client or per-call `timeoutMs` options are accepted and ignored (set the timeout on `HttpTransport`).
 
 Known limits of the audit log today: events do not bind a hash of the request or the result, and nothing detects a party dropping a whole conversation from its own log. Both are open items in the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28).

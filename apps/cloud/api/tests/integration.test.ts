@@ -102,7 +102,10 @@ async function harness(): Promise<Harness> {
   const stripe = new MockStripeApiClient();
   const stripeWebhookVerifier = new HmacWebhookVerifier(WEBHOOK_SECRET);
   const nonceStore = new InMemoryNonceStore();
-  const rateLimiter = new InMemoryRateLimiter();
+  // Frozen clock: the limiter counts per wall-clock minute, so a run that
+  // crosses a minute boundary would reset the window mid-test.
+  const startedAt = new Date();
+  const rateLimiter = new InMemoryRateLimiter(() => startedAt);
 
   const app = createApi({
     storage,

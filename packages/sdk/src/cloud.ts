@@ -43,6 +43,17 @@ export interface ResolvedAgent {
   /** The agent's RPC endpoint (`manifest.endpoints.rpc`). */
   readonly endpoint: string;
   readonly manifest: Manifest;
+  /**
+   * The accountable owner (`aap.owner`) as asserted by the registry in the
+   * identity certificate. What this identifies, and how strongly, depends
+   * on the registry: the reference registry puts the owner's sign-in
+   * subject here.
+   */
+  readonly owner: string;
+  /** `aap.scopes` from the identity certificate. Not enforced by the SDK. */
+  readonly scopes: readonly string[];
+  /** The registry that signed the certificate (`iss`). */
+  readonly issuer: string;
 }
 
 export interface HttpRegistryOptions {
@@ -61,6 +72,14 @@ export interface HttpRegistryOptions {
    * you merely lose freshness).
    */
   rejectExpired?: boolean;
+  /**
+   * Expected `iss` of identity certificates. Defaults to `baseUrl`. Set it
+   * when the registry is reached at a different URL than the one it issues
+   * under; pass `false` to skip the check.
+   */
+  issuer?: string | false;
+  /** Expected `aud` of identity certificates. Not checked unless set. */
+  audience?: string;
 }
 
 interface JwksKey {
@@ -87,13 +106,18 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
   private readonly cacheTtlMs: number;
   private readonly rejectExpired: boolean;
   private readonly cache = new Map<string, CacheEntry>();
-  private jwksCache: JwksKey[] | undefined;
+  private readonly issuer: string | false;
+  private readonly audience: string | undefined;
+  private jwksCache: { keys: JwksKey[]; expiresAt: number } | undefined;
 
   constructor(options: HttpRegistryOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
     this.fetchImpl = options.fetch ?? fetch;
     this.cacheTtlMs = options.cacheTtlMs ?? 300_000;
     this.rejectExpired = options.rejectExpired ?? true;
+    this.issuer =
+      options.issuer === false ? false : (options.issuer ?? this.baseUrl).replace(/\/+$/, "");
+    this.audience = options.audience;
   }
 
   async resolveAgent(aid: string): Promise<ResolvedAgent> {
@@ -115,13 +139,13 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
       throw new Error(`HttpRegistry: registry response for ${aid} lacks manifest/identity_jwt`);
     }
 
-    const pubkey = await this.verifyIdentityCertificate(aid, body.identity_jwt);
+    const cert = await this.verifyIdentityCertificate(aid, body.identity_jwt);
     const endpoint = body.manifest.endpoints?.rpc;
     if (!endpoint) {
       throw new Error(`HttpRegistry: manifest for ${aid} declares no endpoints.rpc`);
     }
 
-    const resolved: ResolvedAgent = { aid, pubkey, endpoint, manifest: body.manifest };
+    const resolved: ResolvedAgent = { aid, endpoint, manifest: body.manifest, ...cert };
     this.cache.set(aid, { resolved, expiresAt: Date.now() + this.cacheTtlMs });
     return resolved;
   }
@@ -147,7 +171,10 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
    * against the registry's JWKS and return the agent's signing pubkey
    * from the `aap.pubkey` claim.
    */
-  private async verifyIdentityCertificate(aid: string, jwt: string): Promise<Uint8Array> {
+  private async verifyIdentityCertificate(
+    aid: string,
+    jwt: string,
+  ): Promise<Pick<ResolvedAgent, "pubkey" | "owner" | "scopes" | "issuer">> {
     const segments = jwt.split(".");
     if (segments.length !== 3) {
       throw new Error(`HttpRegistry: identity certificate for ${aid} is not a compact JWT`);
@@ -162,15 +189,17 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
       throw new Error(`HttpRegistry: unsupported identity certificate alg ${header.alg}`);
     }
 
-    const jwks = await this.loadJwks();
-    const key = jwks.find(
-      (k) =>
-        k.kty === "OKP" &&
-        k.crv === "Ed25519" &&
-        (header.kid === undefined || k.kid === header.kid),
-    );
+    const kid = header.kid;
+    if (!kid) {
+      throw new Error(`HttpRegistry: identity certificate for ${aid} has no kid`);
+    }
+    const match = (keys: JwksKey[]) =>
+      keys.find((k) => k.kty === "OKP" && k.crv === "Ed25519" && k.kid === kid);
+    // An unknown kid may mean the registry rotated its key since the JWKS
+    // was cached: refetch once before giving up.
+    const key = match(await this.loadJwks()) ?? match(await this.loadJwks(true));
     if (!key?.x) {
-      throw new Error(`HttpRegistry: no JWKS key matches kid ${header.kid ?? "(none)"}`);
+      throw new Error(`HttpRegistry: no JWKS key matches kid ${kid}`);
     }
 
     const signingInput = new TextEncoder().encode(`${headerSeg}.${payloadSeg}`);
@@ -180,18 +209,48 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     }
 
     const claims = JSON.parse(TEXT_DECODER.decode(b64uDecode(payloadSeg))) as {
+      iss?: string;
       sub?: string;
+      aud?: string | string[];
       exp?: number;
+      "aap.owner"?: string;
+      "aap.scopes"?: unknown;
       "aap.pubkey"?: string;
     };
+    if (this.issuer !== false && claims.iss?.replace(/\/+$/, "") !== this.issuer) {
+      throw new Error(
+        `HttpRegistry: identity certificate issuer ${claims.iss} does not match ${this.issuer}`,
+      );
+    }
+    if (this.audience !== undefined) {
+      const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+      if (!aud.includes(this.audience)) {
+        throw new Error(
+          `HttpRegistry: identity certificate audience does not include ${this.audience}`,
+        );
+      }
+    }
     if (claims.sub !== aid) {
       throw new Error(
         `HttpRegistry: identity certificate subject ${claims.sub} does not match ${aid}`,
       );
     }
-    if (this.rejectExpired && typeof claims.exp === "number" && claims.exp * 1000 < Date.now()) {
-      throw new Error(`HttpRegistry: identity certificate for ${aid} is expired`);
+    if (this.rejectExpired) {
+      if (typeof claims.exp !== "number") {
+        throw new Error(`HttpRegistry: identity certificate for ${aid} has no exp`);
+      }
+      if (claims.exp * 1000 < Date.now()) {
+        throw new Error(`HttpRegistry: identity certificate for ${aid} is expired`);
+      }
     }
+    const owner = claims["aap.owner"];
+    if (typeof owner !== "string" || owner === "") {
+      throw new Error(`HttpRegistry: identity certificate for ${aid} lacks aap.owner`);
+    }
+    const rawScopes = claims["aap.scopes"];
+    const scopes = Array.isArray(rawScopes)
+      ? rawScopes.filter((x): x is string => typeof x === "string")
+      : [];
     const pubkeyB64u = claims["aap.pubkey"];
     if (!pubkeyB64u) {
       throw new Error(`HttpRegistry: identity certificate for ${aid} lacks aap.pubkey`);
@@ -200,11 +259,13 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     if (pubkey.length !== 32) {
       throw new Error(`HttpRegistry: aap.pubkey for ${aid} is not a 32-byte Ed25519 key`);
     }
-    return pubkey;
+    return { pubkey, owner, scopes, issuer: claims.iss ?? "" };
   }
 
-  private async loadJwks(): Promise<JwksKey[]> {
-    if (this.jwksCache) return this.jwksCache;
+  private async loadJwks(force = false): Promise<JwksKey[]> {
+    if (!force && this.jwksCache && this.jwksCache.expiresAt > Date.now()) {
+      return this.jwksCache.keys;
+    }
     const res = await this.fetchImpl(`${this.baseUrl}/.well-known/jwks.json`, {
       headers: { accept: "application/json" },
     });
@@ -215,7 +276,7 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     if (!Array.isArray(doc.keys) || doc.keys.length === 0) {
       throw new Error("HttpRegistry: registry JWKS is empty");
     }
-    this.jwksCache = doc.keys;
+    this.jwksCache = { keys: doc.keys, expiresAt: Date.now() + this.cacheTtlMs };
     return doc.keys;
   }
 }

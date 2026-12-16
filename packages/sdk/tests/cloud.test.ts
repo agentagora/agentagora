@@ -22,10 +22,19 @@ async function mintIdentityJwt(options: {
   sub: string;
   agentPubkeyB64u: string;
   expOffsetSec?: number;
+  /** Claim overrides; a value of `undefined` removes the claim. */
+  claims?: Record<string, unknown>;
+  omitKid?: boolean;
 }): Promise<string> {
   const enc = new TextEncoder();
   const header = b64uEncode(
-    enc.encode(JSON.stringify({ alg: "EdDSA", typ: "JWT", kid: options.kid })),
+    enc.encode(
+      JSON.stringify(
+        options.omitKid
+          ? { alg: "EdDSA", typ: "JWT" }
+          : { alg: "EdDSA", typ: "JWT", kid: options.kid },
+      ),
+    ),
   );
   const now = Math.floor(Date.now() / 1000);
   const payload = b64uEncode(
@@ -36,7 +45,10 @@ async function mintIdentityJwt(options: {
         aud: "agentagora",
         iat: now,
         exp: now + (options.expOffsetSec ?? 3600),
+        "aap.owner": "github:bob",
+        "aap.scopes": ["agent:publish"],
         "aap.pubkey": options.agentPubkeyB64u,
+        ...options.claims,
       }),
     ),
   );
@@ -45,7 +57,12 @@ async function mintIdentityJwt(options: {
 }
 
 /** A fake registry: JWKS + one published agent. Returns [fetch, callLog]. */
-async function makeFakeRegistry(opts?: { subOverride?: string; corruptSig?: boolean }) {
+async function makeFakeRegistry(opts?: {
+  subOverride?: string;
+  corruptSig?: boolean;
+  claims?: Record<string, unknown>;
+  omitKid?: boolean;
+}) {
   const registryKey = generatePrivateKey();
   const registryPub = await publicKeyFrom(registryKey);
   const bobKey = generatePrivateKey();
@@ -56,6 +73,8 @@ async function makeFakeRegistry(opts?: { subOverride?: string; corruptSig?: bool
     kid: "k-test",
     sub: opts?.subOverride ?? BOB_AID,
     agentPubkeyB64u: b64uEncode(bobPub),
+    claims: opts?.claims,
+    omitKid: opts?.omitKid,
   });
   if (opts?.corruptSig) {
     const [h, p] = jwt.split(".");
@@ -166,15 +185,125 @@ describe("HttpRegistry", () => {
 
     // Default is strict: the reference registry reissues fresh certs on
     // read, so an expired cert means a stale or non-conforming registry.
-    const strict = new HttpRegistry({ baseUrl: "http://r.test", fetch: fakeFetch });
+    const strict = new HttpRegistry({ baseUrl: "http://registry.test", fetch: fakeFetch });
     await expect(strict.resolveAgent(BOB_AID)).rejects.toThrow(/expired/);
 
     const lenient = new HttpRegistry({
-      baseUrl: "http://r.test",
+      baseUrl: "http://registry.test",
       fetch: fakeFetch,
       rejectExpired: false,
     });
     await expect(lenient.resolveAgent(BOB_AID)).resolves.toBeDefined();
+  });
+
+  it("exposes the owner, scopes and issuer from the certificate", async () => {
+    const { fakeFetch } = await makeFakeRegistry();
+    const reg = new HttpRegistry({ baseUrl: "http://registry.test/", fetch: fakeFetch });
+    const resolved = await reg.resolveAgent(BOB_AID);
+    expect(resolved.owner).toBe("github:bob");
+    expect(resolved.scopes).toEqual(["agent:publish"]);
+    expect(resolved.issuer).toBe("http://registry.test");
+  });
+
+  it("rejects a certificate without aap.owner", async () => {
+    const { fakeFetch } = await makeFakeRegistry({ claims: { "aap.owner": undefined } });
+    const reg = new HttpRegistry({ baseUrl: "http://registry.test", fetch: fakeFetch });
+    await expect(reg.resolveAgent(BOB_AID)).rejects.toThrow(/lacks aap\.owner/);
+  });
+
+  it("rejects a certificate issued under a different iss, unless told otherwise", async () => {
+    const { fakeFetch } = await makeFakeRegistry();
+    const mirror = new HttpRegistry({ baseUrl: "http://mirror.test", fetch: fakeFetch });
+    await expect(mirror.resolveAgent(BOB_AID)).rejects.toThrow(/issuer .* does not match/);
+
+    const explicit = new HttpRegistry({
+      baseUrl: "http://mirror.test",
+      issuer: "http://registry.test",
+      fetch: fakeFetch,
+    });
+    await expect(explicit.resolveAgent(BOB_AID)).resolves.toBeDefined();
+
+    const unchecked = new HttpRegistry({
+      baseUrl: "http://mirror.test",
+      issuer: false,
+      fetch: fakeFetch,
+    });
+    await expect(unchecked.resolveAgent(BOB_AID)).resolves.toBeDefined();
+  });
+
+  it("checks aud only when an audience is configured", async () => {
+    const { fakeFetch } = await makeFakeRegistry();
+    const ok = new HttpRegistry({
+      baseUrl: "http://registry.test",
+      audience: "agentagora",
+      fetch: fakeFetch,
+    });
+    await expect(ok.resolveAgent(BOB_AID)).resolves.toBeDefined();
+    const wrong = new HttpRegistry({
+      baseUrl: "http://registry.test",
+      audience: "someone-else",
+      fetch: fakeFetch,
+    });
+    await expect(wrong.resolveAgent(BOB_AID)).rejects.toThrow(/audience/);
+  });
+
+  it("rejects a certificate with no exp, and one with no kid", async () => {
+    const noExp = await makeFakeRegistry({ claims: { exp: undefined } });
+    await expect(
+      new HttpRegistry({ baseUrl: "http://registry.test", fetch: noExp.fakeFetch }).resolveAgent(
+        BOB_AID,
+      ),
+    ).rejects.toThrow(/has no exp/);
+
+    const noKid = await makeFakeRegistry({ omitKid: true });
+    await expect(
+      new HttpRegistry({ baseUrl: "http://registry.test", fetch: noKid.fakeFetch }).resolveAgent(
+        BOB_AID,
+      ),
+    ).rejects.toThrow(/has no kid/);
+  });
+
+  it("refetches the JWKS once when a certificate names an unknown kid", async () => {
+    const oldKey = generatePrivateKey();
+    const newKey = generatePrivateKey();
+    const bobPub = await publicKeyFrom(generatePrivateKey());
+    let rotated = false;
+    let jwksFetches = 0;
+    const fakeFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/.well-known/jwks.json")) {
+        jwksFetches++;
+        const [kid, key] = rotated ? ["k-new", newKey] : ["k-old", oldKey];
+        return Response.json({
+          keys: [{ kty: "OKP", crv: "Ed25519", kid, x: b64uEncode(await publicKeyFrom(key)) }],
+        });
+      }
+      const [kid, key] = rotated ? ["k-new", newKey] : ["k-old", oldKey];
+      return Response.json({
+        aid: BOB_AID,
+        manifest: {
+          manifest_version: 1,
+          aid: BOB_AID,
+          endpoints: { rpc: "http://b" },
+          capabilities: [],
+        },
+        identity_jwt: await mintIdentityJwt({
+          registryKey: key,
+          kid,
+          sub: BOB_AID,
+          agentPubkeyB64u: b64uEncode(bobPub),
+        }),
+      });
+    }) as typeof fetch;
+
+    const reg = new HttpRegistry({ baseUrl: "http://registry.test", fetch: fakeFetch });
+    await reg.resolveAgent(BOB_AID);
+    expect(jwksFetches).toBe(1);
+
+    rotated = true;
+    reg.invalidate(BOB_AID);
+    await expect(reg.resolveAgent(BOB_AID)).resolves.toBeDefined();
+    expect(jwksFetches).toBe(2);
   });
 });
 

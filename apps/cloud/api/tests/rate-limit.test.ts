@@ -142,7 +142,8 @@ describe("HTTP rate limiting", () => {
     // 6000 cap is asserted at the unit-test layer above.
     const ownerAuth = new StaticOwnerAuth({ "tok-alice": "alice" });
     // Use an exhausted limiter — pre-fill its bucket to the nonce cap.
-    const rateLimiter = new InMemoryRateLimiter();
+    const startedAt = new Date();
+    const rateLimiter = new InMemoryRateLimiter(() => startedAt);
     for (let i = 0; i < 6000; i++) {
       await rateLimiter.consume("alice:nonce", 6000);
     }
