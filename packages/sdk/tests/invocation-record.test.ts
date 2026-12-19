@@ -12,9 +12,10 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { AuditEvent, RpcRequestEnvelope } from "@agentagora/protocol";
+import type { AuditEvent, RpcRequestEnvelope, RpcResponseEnvelope } from "@agentagora/protocol";
 import { describe, expect, it } from "vitest";
 import {
+  AAPError,
   AgentAgoraClient,
   type Transport,
   b64uDecode,
@@ -129,6 +130,95 @@ describe("invocation records", () => {
   });
 });
 
+type WithReceipt = RpcResponseEnvelope & { aap: { receipt?: AuditEvent } };
+
+/** Alice's client over a transport that lets the test rewrite Bob's response. */
+async function callWithRewrittenResponse(
+  rewrite: (response: WithReceipt, rig: Awaited<ReturnType<typeof makeTwoAgentRig>>) => void,
+) {
+  const rig = await makeTwoAgentRig();
+  const tap: Transport = {
+    async send(envelope) {
+      const response = structuredClone(await rig.transport.send(envelope)) as WithReceipt;
+      rewrite(response, rig);
+      // Re-sign as Bob, so only the receipt check can catch the change.
+      return signEnvelope(response, { privateKey: rig.bobKey, keyId: rig.bobKeyId });
+    },
+  };
+  const client = new AgentAgoraClient({
+    token: "test",
+    transport: tap,
+    registryResolver: rig.registry,
+    fromAid: rig.aliceAid,
+    signingKey: rig.aliceKey,
+    signingKeyId: rig.aliceKeyId,
+  });
+  return { rig, call: () => client.callRich(rig.bobAgent.aid, "ping", { message: "hello" }) };
+}
+
+describe("receipt returned in the response", () => {
+  it("the initiator receives the responder's completed event and records its hash", async () => {
+    const { rig, conv, bobLog } = await runPing();
+    const completed = eventOfType(bobLog.events, "aap.invocation.completed");
+
+    expect(conv.receipt).toEqual(completed);
+    if (!conv.receipt) throw new Error("no receipt");
+    expect(await verifyAuditEvent(conv.receipt, await publicKeyFrom(rig.bobKey))).toBe(true);
+
+    const ack = eventOfType(conv.audit.events, "aap.acknowledged");
+    expect(ack.data.receipt_hash).toBe(hashEvent(completed));
+  });
+
+  it("accepts a response without a receipt", async () => {
+    const { call } = await callWithRewrittenResponse((response) => {
+      response.aap.receipt = undefined;
+    });
+    const conv = await call();
+    expect(conv.result).toEqual({ reply: "pong: hello", echoedMessage: "hello" });
+    expect(conv.receipt).toBeUndefined();
+    const ack = eventOfType(conv.audit.events, "aap.acknowledged");
+    expect(ack.data.receipt_hash).toBeUndefined();
+  });
+
+  it("rejects a result that the receipt does not cover", async () => {
+    const { call } = await callWithRewrittenResponse((response) => {
+      (response as { result: unknown }).result = { reply: "swapped", echoedMessage: "hello" };
+    });
+    await expect(call()).rejects.toThrow(/receipt rejected: result_hash does not match/);
+  });
+
+  it("rejects a receipt whose digests were edited after signing", async () => {
+    const { call } = await callWithRewrittenResponse((response) => {
+      (response as { result: unknown }).result = { reply: "swapped", echoedMessage: "hello" };
+      const receipt = response.aap.receipt as AuditEvent;
+      receipt.data.result_hash = hashResult({ reply: "swapped", echoedMessage: "hello" });
+    });
+    await expect(call()).rejects.toThrow(/receipt rejected: signature does not verify/);
+  });
+
+  it("rejects a receipt taken from another conversation", async () => {
+    const other = await runPing();
+    const foreign = eventOfType(other.bobLog.events, "aap.invocation.completed");
+    const { call } = await callWithRewrittenResponse((response) => {
+      response.aap.receipt = structuredClone(foreign);
+    });
+    const error = await call().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AAPError);
+    expect((error as Error).message).toMatch(/receipt rejected/);
+  });
+
+  it("rejects a receipt that is another kind of event", async () => {
+    const { call } = await callWithRewrittenResponse((response, rig) => {
+      const receipt = response.aap.receipt as AuditEvent;
+      const log = rig.bobAgent.getAuditLog(receipt.conversation_id);
+      response.aap.receipt = structuredClone(
+        eventOfType(log?.events ?? [], "aap.invocation.started"),
+      );
+    });
+    await expect(call()).rejects.toThrow(/receipt rejected: type is aap.invocation.started/);
+  });
+});
+
 describe("invocation record test vectors", () => {
   it("fixed inputs produce the published digests and signatures", async () => {
     const aliceKey = new Uint8Array(32).fill(1);
@@ -180,9 +270,26 @@ describe("invocation record test vectors", () => {
     } as unknown as AuditEvent;
     await signAuditEvent(completed, { privateKey: bobKey, keyId: `${bob}#k1` });
 
+    const response = {
+      jsonrpc: "2.0",
+      id: "req_0001",
+      result,
+      aap: {
+        version: "0.1",
+        conversation_id: "conv_0001",
+        timestamp: "2026-12-16T12:00:00.300Z",
+        nonce: "nonce_0002",
+        from: bob,
+        to: alice,
+        receipt: completed,
+        signature: { alg: "EdDSA", key_id: `${bob}#k1`, value: "" },
+      },
+    } as unknown as RpcResponseEnvelope;
+    await signEnvelope(response, { privateKey: bobKey, keyId: `${bob}#k1` });
+
     const produced = {
       description:
-        "Fixed inputs and expected outputs for AAP invocation records. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>.",
+        "Fixed inputs and expected outputs for AAP invocation records and the receipt returned in the response. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>.",
       keys: {
         initiator_public_key: b64uEncode(await publicKeyFrom(aliceKey)),
         responder_public_key: b64uEncode(await publicKeyFrom(bobKey)),
@@ -193,6 +300,8 @@ describe("invocation record test vectors", () => {
       result_hash: resultHash,
       responder_events: [started, completed],
       responder_event_hashes: [hashEvent(started), hashEvent(completed)],
+      response,
+      receipt_hash: hashEvent(completed),
     };
 
     if (process.env.UPDATE_VECTORS) {
@@ -208,6 +317,9 @@ describe("invocation record test vectors", () => {
     for (const ev of published.responder_events) {
       expect(await verifyAuditEvent(ev, bobPub)).toBe(true);
     }
+    expect(await verifyEnvelope(published.response, bobPub)).toBe(true);
+    expect(await verifyAuditEvent(published.response.aap.receipt, bobPub)).toBe(true);
+    expect(hashEvent(published.response.aap.receipt)).toBe(published.receipt_hash);
     expect(hashEnvelope(published.request)).toBe(published.request_hash);
     expect(hashResult(published.result)).toBe(published.result_hash);
     expect(published.responder_events[1].previous_event_hash).toBe(

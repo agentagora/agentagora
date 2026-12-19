@@ -13,6 +13,7 @@ No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds 
 ### Added (before the first npm publish, 2026-12-16)
 
 - **Invocation records.** The responder's `aap.invocation.started` and `aap.invocation.completed` events and the initiator's `aap.acknowledged` event now carry `request_hash` (digest of the signed request envelope); the last two also carry `result_hash` (digest of the result value). A chain now states what was asked and what came back, and the two parties' chains can be compared. New exports `hashEnvelope` and `hashResult`. Design and limits in `docs/invocation-records.md`; test vectors in `tests/vectors/invocation-record.json`.
+- **Receipt in the response.** A responder returns its signed `aap.invocation.completed` event as `aap.receipt` in the success response. The initiator checks it against the request it sent and the result it received (type, issuer, conversation, both digests, signature), rejects the response if any check fails, exposes it as `ConversationSnapshot.receipt` and records `receipt_hash` in `aap.acknowledged`. A response without a receipt is still accepted. The field is not in AAP v0.2.1; older peers ignore it.
 
 ### Security (added before the first npm publish, 2026-12-14)
 

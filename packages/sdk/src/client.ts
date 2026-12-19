@@ -11,6 +11,7 @@
 
 import {
   AAP_VERSION,
+  type AuditEvent,
   AuditEventTypes,
   type ConversationStatus,
   ConversationStatuses,
@@ -23,13 +24,13 @@ import {
 } from "@agentagora/protocol";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
-import { AuditLog, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
+import { AuditLog, hashEnvelope, hashEvent, hashResult, mandateHashes } from "./audit.js";
 import { HttpRegistry, type ResolvedAgent } from "./cloud.js";
 import type { ConversationSnapshot } from "./conversation.js";
 import { AAPError, CallRefundedError } from "./errors.js";
 import type { RegistryResolver } from "./registry.js";
 import type { EscrowHandle, SettlementChannel } from "./settlement/index.js";
-import { signEnvelope, verifyEnvelope } from "./signing.js";
+import { signEnvelope, verifyAuditEvent, verifyEnvelope } from "./signing.js";
 import type { Transport } from "./transport.js";
 
 export interface SpendCap {
@@ -351,6 +352,7 @@ export class AgentAgoraClient {
         | { code: number; message: string; data?: Record<string, unknown> }
         | undefined;
       let result: unknown;
+      let receipt: AuditEvent | undefined;
       let status: ConversationStatus;
 
       if ("error" in response) {
@@ -360,6 +362,23 @@ export class AgentAgoraClient {
       } else {
         result = (response as RpcSuccessResponseEnvelope).result;
         status = ConversationStatuses.Archived;
+        // The responder may return its signed completed event as a receipt.
+        // An absent receipt is accepted (AAP v0.2.1 has none); a receipt
+        // that is present must be about this request and this result.
+        const resultHash = hashResult(result);
+        receipt = (response.aap as { receipt?: AuditEvent }).receipt;
+        if (receipt !== undefined) {
+          const problem = await checkReceipt(receipt, {
+            responderAid: aid,
+            responderKey,
+            conversationId,
+            requestHash,
+            resultHash,
+          });
+          if (problem) {
+            throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
+          }
+        }
         // Audit: acknowledged. Only on success — failure paths do not
         // emit ack because the initiator hasn't accepted any work.
         await writeEvent(log, {
@@ -369,7 +388,12 @@ export class AgentAgoraClient {
           keyId: signingKeyId,
           // The same two digests the responder records on completion, so
           // the two chains can be compared event against event.
-          data: { responder: aid, request_hash: requestHash, result_hash: hashResult(result) },
+          data: {
+            responder: aid,
+            request_hash: requestHash,
+            result_hash: resultHash,
+            ...(receipt ? { receipt_hash: hashEvent(receipt) } : {}),
+          },
         });
       }
 
@@ -428,6 +452,7 @@ export class AgentAgoraClient {
         result,
         error: snapshotError,
         audit: log,
+        ...(receipt ? { receipt } : {}),
         ...(snapshotRefund ? { refund: refundContextToSnapshot(snapshotRefund) } : {}),
       } as ConversationSnapshot;
     } catch (err) {
@@ -640,4 +665,38 @@ function refundContextToSnapshot(ctx: RefundContext): {
     refundTxId: ctx.refundTxId,
     refundError: ctx.refundError?.message,
   };
+}
+
+/**
+ * Check a receipt returned in a response. Returns a description of the
+ * first problem, or undefined when the receipt is the responder's signed
+ * `aap.invocation.completed` event for this request and this result.
+ */
+async function checkReceipt(
+  receipt: AuditEvent,
+  expected: {
+    responderAid: string;
+    responderKey: Uint8Array;
+    conversationId: string;
+    requestHash: string;
+    resultHash: string;
+  },
+): Promise<string | undefined> {
+  if (receipt === null || typeof receipt !== "object" || typeof receipt.data !== "object") {
+    return "not an audit event";
+  }
+  if (receipt.type !== AuditEventTypes.InvocationCompleted) {
+    return `type is ${String(receipt.type)}`;
+  }
+  if (receipt.actor_aid !== expected.responderAid) return "not issued by the responder";
+  if (receipt.conversation_id !== expected.conversationId) return "for another conversation";
+  if (receipt.data?.request_hash !== expected.requestHash) return "request_hash does not match";
+  if (receipt.data?.result_hash !== expected.resultHash) return "result_hash does not match";
+  let signed = false;
+  try {
+    signed = await verifyAuditEvent(receipt, expected.responderKey);
+  } catch {
+    signed = false;
+  }
+  return signed ? undefined : "signature does not verify";
 }

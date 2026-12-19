@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Draft. Input to the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28), items C1 and C2. Not part of AAP v0.2.1 |
-| **Implemented** | The digests and the three events below, in `@agentagora/sdk`. Everything under "Not done yet" is open |
+| **Implemented** | The digests, the three events and the receipt in the response, in `@agentagora/sdk`. Everything under "Not done yet" is open |
 | **Test vectors** | [`packages/sdk/tests/vectors/invocation-record.json`](../packages/sdk/tests/vectors/invocation-record.json) |
 
 ## The problem
@@ -34,7 +34,7 @@ conversation and when.
 |---|---|---|
 | `aap.invocation.started` | Responder | `request_hash` |
 | `aap.invocation.completed` | Responder | `request_hash`, `result_hash` |
-| `aap.acknowledged` | Initiator | `request_hash`, `result_hash` |
+| `aap.acknowledged` | Initiator | `request_hash`, `result_hash`, and `receipt_hash` when a receipt was returned |
 
 The responder's completed event, from the test vectors:
 
@@ -79,12 +79,55 @@ responder's `aap.invocation.completed` carry the same two digests or they do
 not. A mismatch shows the parties disagree, without either payload being
 revealed.
 
+## The receipt in the response
+
+A responder returns its completed event to the initiator as `aap.receipt`,
+inside the signed block of the success response:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "req_0001",
+  "result": { "reply": "pong: hello", "echoedMessage": "hello" },
+  "aap": {
+    "version": "0.1",
+    "conversation_id": "conv_0001",
+    "timestamp": "2026-12-16T12:00:00.300Z",
+    "nonce": "nonce_0002",
+    "from": "aid:example:bob/echo",
+    "to": "aid:example:alice/orchestrator",
+    "receipt": { "...": "the aap.invocation.completed event shown above" },
+    "signature": { "alg": "EdDSA", "key_id": "aid:example:bob/echo#k1", "value": "..." }
+  }
+}
+```
+
+The initiator accepts a receipt only if all of these hold, and otherwise
+treats the whole response as invalid:
+
+1. `type` is `aap.invocation.completed`.
+2. `actor_aid` is the responder it called.
+3. `conversation_id` is the conversation of the request.
+4. `data.request_hash` equals the digest of the request it sent.
+5. `data.result_hash` equals the digest of the `result` it received.
+6. The event signature verifies under the responder's key.
+
+It then records `receipt_hash`, the hash of the receipt event, in its own
+`aap.acknowledged` event, next to the two digests.
+
+After this the initiator holds a statement signed by the responder that
+names the exact request and the exact result, contains no payload, and can be
+handed to a third party on its own.
+
+The field is not part of AAP v0.2.1. A response without it is accepted, and a
+peer that does not know the field ignores it, because the signature is
+checked over the envelope as received. The reference SDK sends it on every
+success response. The spec text belongs to the v0.3 diff.
+
 ## What this does not prove
 
-- **That the responder's event exists outside its own log.** The initiator
-  does not receive the completed event. It holds the signed response
-  envelope, which contains the result but does not commit to the request
-  content, only to the request id.
+- **That the initiator received the result.** The responder gets nothing
+  back. The initiator's acknowledgement stays in the initiator's own log.
 - **That nothing was left out.** Either party can drop a whole conversation
   from its log. This is item C3.
 - **That the request was received**, when the responder never wrote a
@@ -96,22 +139,17 @@ revealed.
 
 ## Not done yet
 
-1. **Return the receipt.** Carry the completed event in the response (for
-   example as `aap.receipt` inside the signed block), so the initiator holds
-   a responder-signed, payload-free statement. This is why `result_hash`
-   covers the value and not the response envelope: a receipt that hashed the
-   envelope could not travel inside it.
-2. **Acknowledge the receipt.** Let the initiator's `aap.acknowledged` carry
-   the digest of the receipt and deliver it to the responder, so the
+1. **Acknowledge the receipt.** Deliver the initiator's `aap.acknowledged`
+   event, which already carries `receipt_hash`, to the responder, so the
    responder can show the result was received. v0.2.1 has no message for
    this.
-3. **Missing tail.** A gap in the middle of a chain is visible. A chain that
+2. **Missing tail.** A gap in the middle of a chain is visible. A chain that
    stops is not: "still running", "finished and withheld" and "crashed" look
    the same. Options: the started event commits to a deadline, or the
    initiator may close its own chain with a "no completion by T" event.
-4. **Streaming and long tasks.** One receipt per artifact, chained, then a
+3. **Streaming and long tasks.** One receipt per artifact, chained, then a
    completion receipt. `aap.progress.reported` is the natural carrier.
-5. **Failures.** Decide whether an error response gets a record, and what it
+4. **Failures.** Decide whether an error response gets a record, and what it
    binds.
-6. **Results that are not JSON.** `result_hash` is defined over a JSON value.
+5. **Results that are not JSON.** `result_hash` is defined over a JSON value.
    Binary artifacts need a rule, probably a digest of the raw bytes.

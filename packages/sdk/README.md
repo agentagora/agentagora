@@ -84,6 +84,7 @@ console.log(bob.getAuditLog(conv.id)?.verifyChain()); // true (Bob's chain)
 | Signing and verification (Ed25519 over RFC 8785 JCS) | Implemented |
 | Hash-chained audit log (`AuditLog`, `hashEvent`, `verifyChain`) | Implemented |
 | Request and result digests in the invocation events (`hashEnvelope`, `hashResult`) | Implemented |
+| Receipt returned in the response and checked by the initiator (`ConversationSnapshot.receipt`) | Implemented; not in AAP v0.2.1 |
 | `createAgent` / `capability` / `fetchHandler()` | Implemented |
 | `AgentAgoraClient.call` / `callRich` over `HttpTransport` | Implemented (`aap.invoke` only) |
 | `HttpRegistry`, `publishAgent`, `CloudAuditSink` | Implemented |
@@ -100,7 +101,7 @@ What this release does not do:
 - **The manifest signature is not verified on resolve.** `HttpRegistry` verifies the identity certificate and returns the owner, scopes and public key from it, but takes the manifest (including the endpoint) as the registry returns it. The registry checks the signature at publish time and does not store it.
 - `AgentAgoraClient.conversations()`, `revoke()` and `revokeAll()` throw. The `auditDir`, `onProgress` and per-client or per-call `timeoutMs` options are accepted and ignored (set the timeout on `HttpTransport`).
 
-Known limits of the audit log today: the invocation events bind digests of the request and the result (see [invocation records](https://github.com/agentagora/agentagora/blob/main/docs/invocation-records.md)), but the initiator does not receive the responder's signed record, a failed call leaves no record, and nothing detects a party dropping a whole conversation from its own log. These are open items in the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28).
+Known limits of the audit log today: the invocation events bind digests of the request and the result (see [invocation records](https://github.com/agentagora/agentagora/blob/main/docs/invocation-records.md)), and the initiator receives the responder's signed record as a receipt, but the responder gets no acknowledgement back, a failed call leaves no record, and nothing detects a party dropping a whole conversation from its own log. These are open items in the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28).
 
 `stripe` is currently a regular dependency. It is loaded only when you construct a Stripe channel. Settlement is planned to move out of the core package in v0.3.
 
