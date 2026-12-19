@@ -37,6 +37,7 @@ describe("@agentagora/sdk public API surface", () => {
         "EscrowFailedError",
         "HttpRegistry",
         "HttpTransport",
+        "INVOCATION_FAILED",
         "InMemoryNonceTracker",
         "InMemoryRegistry",
         "InputInvalidError",

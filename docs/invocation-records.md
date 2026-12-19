@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Draft. Input to the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28), items C1 and C2. Not part of AAP v0.2.1 |
-| **Implemented** | The digests, the three events and the receipt in the response, in `@agentagora/sdk`. Everything under "Not done yet" is open |
+| **Implemented** | The digests, the events, the receipt in the response and failure records, in `@agentagora/sdk`. Everything under "Not done yet" is open |
 | **Test vectors** | [`packages/sdk/tests/vectors/invocation-record.json`](../packages/sdk/tests/vectors/invocation-record.json) |
 
 ## The problem
@@ -35,6 +35,8 @@ conversation and when.
 | `aap.invocation.started` | Responder | `request_hash` |
 | `aap.invocation.completed` | Responder | `request_hash`, `result_hash` |
 | `aap.acknowledged` | Initiator | `request_hash`, `result_hash`, and `receipt_hash` when a receipt was returned |
+| `aap.invocation.failed` | Responder | `request_hash`, `error_code` |
+| `aap.conversation.archived`, after a failed call | Initiator | `request_hash`, and `receipt_hash` when a receipt was returned |
 
 The responder's completed event, from the test vectors:
 
@@ -119,10 +121,43 @@ After this the initiator holds a statement signed by the responder that
 names the exact request and the exact result, contains no payload, and can be
 handed to a third party on its own.
 
-The field is not part of AAP v0.2.1. A response without it is accepted, and a
+## Failed calls
+
+A request that is addressed to the responder, fresh and correctly signed is
+authenticated. Every authenticated request ends in exactly one signed record:
+`aap.invocation.completed`, or `aap.invocation.failed` when the responder
+refuses it (unknown capability, invalid input) or the handler fails.
+
+```json
+{
+  "type": "aap.invocation.failed",
+  "actor_aid": "aid:example:bob/echo",
+  "data": {
+    "capability": "ping",
+    "request_hash": "sha256:9fe6...5f9b",
+    "error_code": -32004
+  }
+}
+```
+
+`error_code` is the plain JSON-RPC code from the error response. It is not
+hashed: the codes are a short public list, so a hash would hide nothing. The
+error message and its details are not in the record, because they can carry
+internal detail.
+
+The failure record is returned as `aap.receipt` in the error response and
+checked like a success receipt, with `error_code` equal to the response's
+`error.code` in place of the `result_hash` check.
+
+A request that fails authentication (wrong addressee, stale timestamp,
+replayed nonce, bad signature) leaves no record. Otherwise anyone could write
+to a responder's log by sending it garbage.
+
+`aap.receipt` and the `aap.invocation.failed` event type are not part of AAP
+v0.2.1. A response without a receipt is accepted, and a
 peer that does not know the field ignores it, because the signature is
 checked over the envelope as received. The reference SDK sends it on every
-success response. The spec text belongs to the v0.3 diff.
+response to an authenticated request. The spec text belongs to the v0.3 diff.
 
 ## What this does not prove
 
@@ -132,8 +167,6 @@ success response. The spec text belongs to the v0.3 diff.
   from its log. This is item C3.
 - **That the request was received**, when the responder never wrote a
   started event.
-- **Anything about failures.** A request the responder rejects, or a handler
-  that throws, produces a signed error response and no completed event.
 - **Which runtime did the work.** The event is signed by the key in the
   agent's identity certificate.
 
@@ -149,7 +182,5 @@ success response. The spec text belongs to the v0.3 diff.
    initiator may close its own chain with a "no completion by T" event.
 3. **Streaming and long tasks.** One receipt per artifact, chained, then a
    completion receipt. `aap.progress.reported` is the natural carrier.
-4. **Failures.** Decide whether an error response gets a record, and what it
-   binds.
-5. **Results that are not JSON.** `result_hash` is defined over a JSON value.
+4. **Results that are not JSON.** `result_hash` is defined over a JSON value.
    Binary artifacts need a rule, probably a digest of the raw bytes.
