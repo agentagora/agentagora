@@ -377,7 +377,7 @@ export class AgentAgoraClient {
             responderKey,
             conversationId,
             requestHash,
-            outcome: ["error_code", wireErr.code],
+            outcome: ["error_code", wireErr?.code],
           });
           if (problem) {
             throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
@@ -714,10 +714,15 @@ async function checkReceipt(
     conversationId: string;
     requestHash: string;
     /** The `data` field that states the outcome, and the value it must have. */
-    outcome: [field: "result_hash" | "error_code", value: string | number];
+    outcome: [field: "result_hash" | "error_code", value: unknown];
   },
 ): Promise<string | undefined> {
-  if (receipt === null || typeof receipt !== "object" || typeof receipt.data !== "object") {
+  if (
+    receipt === null ||
+    typeof receipt !== "object" ||
+    receipt.data === null ||
+    typeof receipt.data !== "object"
+  ) {
     return "not an audit event";
   }
   if (receipt.type !== expected.type) return `type is ${String(receipt.type)}`;
@@ -725,7 +730,10 @@ async function checkReceipt(
   if (receipt.conversation_id !== expected.conversationId) return "for another conversation";
   if (receipt.data?.request_hash !== expected.requestHash) return "request_hash does not match";
   const [field, value] = expected.outcome;
-  if (receipt.data?.[field] !== value) return `${field} does not match`;
+  // The record must state the outcome: two absent values do not "match".
+  if (value === undefined || value === null || receipt.data[field] !== value) {
+    return `${field} does not match`;
+  }
   let signed = false;
   try {
     signed = await verifyAuditEvent(receipt, expected.responderKey);

@@ -90,10 +90,12 @@ export async function verifyEnvelope(
   if (!sig?.value) return false;
   const sigBytes = b64uDecode(sig.value);
 
-  const cloned = JSON.parse(JSON.stringify(envelope)) as typeof envelope;
-  cloned.aap.signature = { alg: sig.alg, key_id: sig.key_id, value: "" };
-  const bytes = canonicalizeForSigning(cloned);
   try {
+    const cloned = JSON.parse(JSON.stringify(envelope)) as typeof envelope;
+    cloned.aap.signature = { alg: sig.alg, key_id: sig.key_id, value: "" };
+    // Inside the try: an envelope that cannot be canonicalized (it carries
+    // a non-integer number) is an invalid envelope, not a crash.
+    const bytes = canonicalizeForSigning(cloned);
     return await ed.verifyAsync(sigBytes, bytes, publicKey);
   } catch {
     return false;

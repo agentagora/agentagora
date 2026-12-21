@@ -31,7 +31,9 @@ export const INVOCATION_FAILED = "aap.invocation.failed";
 /** Hash an event's canonical bytes (with signature.value cleared). */
 export function hashEvent(event: AuditEvent): string {
   const cloned = JSON.parse(JSON.stringify(event)) as AuditEvent;
-  cloned.signature = { ...cloned.signature, value: "" };
+  // Exactly the fields the signature covers, so an extra member added to
+  // `signature` after signing cannot change the hash of a valid event.
+  cloned.signature = { alg: cloned.signature.alg, key_id: cloned.signature.key_id, value: "" };
   const bytes = canonicalizeForSigning(cloned);
   const digest = sha256(bytes);
   return `sha256:${toHex(digest)}`;
@@ -70,9 +72,10 @@ export function hashEnvelope(envelope: RpcRequestEnvelope | RpcResponseEnvelope)
  * Digest of a result value: SHA-256 over its RFC 8785 bytes. Recorded as
  * `result_hash`. It covers the value only, not the envelope that carried it,
  * so a record can be checked against a result without the transport message.
+ * An absent result (`undefined`, which JSON cannot carry) is hashed as `null`.
  */
 export function hashResult(result: unknown): string {
-  return `sha256:${toHex(sha256(canonicalizeJson(result)))}`;
+  return `sha256:${toHex(sha256(canonicalizeJson(result === undefined ? null : result)))}`;
 }
 
 /**

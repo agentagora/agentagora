@@ -16,6 +16,18 @@ No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds 
 - **Receipt in the response.** A responder returns its signed `aap.invocation.completed` event as `aap.receipt` in the success response. The initiator checks it against the request it sent and the result it received (type, issuer, conversation, both digests, signature), rejects the response if any check fails, exposes it as `ConversationSnapshot.receipt` and records `receipt_hash` in `aap.acknowledged`. A response without a receipt is still accepted. The field is not in AAP v0.2.1; older peers ignore it.
 - **Failure records.** An authenticated request that is refused or whose handler fails now ends in a signed `aap.invocation.failed` event carrying `request_hash` and `error_code`, returned as the receipt in the error response and checked by the initiator. Previously a failed call left a dangling `aap.invocation.started` or nothing. A request that fails authentication still leaves no record. New export `INVOCATION_FAILED`. The event type is not in AAP v0.2.1.
 
+### Fixed (audit of the invocation records, 2026-12-21)
+
+- A replayed request dated ahead of the responder's clock was accepted between 5 min and 5 min 30 s after first delivery, because nonces were dropped after the past tolerance alone. They are now kept for the past plus the future tolerance.
+- The responder checks the nonce after the signature. A request with a bad signature no longer adds to the nonce store or uses up the nonce of the real request it was copied from.
+- Two requests arriving together in one conversation could make the second audit write throw (`previous_event_hash mismatch`), leaving a request with no record and no response. Writes to one log are now queued.
+- A handler result holding a non-integer number produced a signed `aap.invocation.completed` record and then failed to sign the response. It now ends in `aap.invocation.failed` with a signed error. Error detail that cannot be signed (schema issues quoting a non-integer bound) is dropped instead of making the error response throw.
+- A handler returning `undefined` left a started event with no terminal record, and the initiator threw on a success response with no `result`. `hashResult(undefined)` is now the hash of `null`.
+- Capability names that are inherited object properties (`constructor`, `__proto__`, `toString`) or not strings crashed the responder or were coerced. They are now unknown capabilities with a failure record.
+- The initiator accepted a failure receipt with no `error_code` when the error response had no `code`.
+- `hashEvent` covered members of `signature` that the signature itself does not cover, so a member added after signing changed an event's hash while it still verified. It now hashes exactly the signed bytes. Hashes of events with the standard three-member signature are unchanged.
+- `verifyEnvelope` returns false for an envelope that cannot be canonicalized instead of throwing, and `handle()` / `fetchHandler()` refuse a body without an `aap` block (HTTP 400).
+
 ### Security (added before the first npm publish, 2026-12-14)
 
 - Responder refuses a request whose `aap.to` is not its own AID. Previously a validly signed request addressed to one agent could be re-delivered to another agent exposing the same capability, which would execute it.
