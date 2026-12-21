@@ -65,6 +65,25 @@ describe("D1Storage", () => {
     expect(got?.publishedBy).toBe(rec.publishedBy);
   });
 
+  it("round-trips the signed manifest and its signature", async () => {
+    const rec = {
+      ...record("aid:agentagora:acme/code-review"),
+      signedManifest: '{"aid":"aid:agentagora:acme/code-review"}',
+      manifestSignature: "c2ln",
+    };
+    await storage.putAgent(rec);
+    const got = await storage.getAgent(rec.manifest.aid);
+    expect(got?.signedManifest).toBe(rec.signedManifest);
+    expect(got?.manifestSignature).toBe(rec.manifestSignature);
+
+    // A republish without a signature clears the old one instead of
+    // leaving it next to a manifest it no longer covers.
+    await storage.putAgent(record("aid:agentagora:acme/code-review", { description: "new" }));
+    const after = await storage.getAgent(rec.manifest.aid);
+    expect(after?.signedManifest).toBeUndefined();
+    expect(after?.manifestSignature).toBeUndefined();
+  });
+
   it("returns undefined for a missing AID", async () => {
     expect(await storage.getAgent("aid:agentagora:nobody/missing")).toBeUndefined();
   });

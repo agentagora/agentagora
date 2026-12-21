@@ -41,6 +41,21 @@ export function b64uDecode(value: string): Uint8Array {
 }
 
 /**
+ * Whether `publicKey` is a point a signature can mean something under.
+ * Rejects encodings that are not on the curve and the eight small-order
+ * points: under one of those, a fixed signature verifies for any message,
+ * so a manifest "signed" with it could be replaced freely.
+ */
+export function isUsableEd25519Key(publicKey: Uint8Array): boolean {
+  if (publicKey.length !== 32) return false;
+  try {
+    return !ed.ExtendedPoint.fromHex(publicKey, false).isSmallOrder();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Verify `signature` over `bytes` using the given Ed25519 public key.
  * Returns false on any malformed input rather than throwing — the
  * caller turns that into an HTTP 401.

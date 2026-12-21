@@ -25,9 +25,12 @@ interface AgentRow {
   published_at: string;
   published_by: string;
   pubkey: string;
+  signed_manifest: string | null;
+  manifest_signature: string | null;
 }
 
-const SELECT_COLS = "manifest, identity_jwt, published_at, published_by, pubkey";
+const SELECT_COLS =
+  "manifest, identity_jwt, published_at, published_by, pubkey, signed_manifest, manifest_signature";
 
 export class D1Storage implements Storage {
   constructor(private readonly db: D1Database) {}
@@ -43,14 +46,17 @@ export class D1Storage implements Storage {
   async putAgent(record: AgentRecord): Promise<void> {
     await this.db
       .prepare(
-        `INSERT INTO agents (aid, manifest, identity_jwt, published_at, published_by, pubkey)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO agents (aid, manifest, identity_jwt, published_at, published_by, pubkey,
+                             signed_manifest, manifest_signature)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(aid) DO UPDATE SET
-           manifest     = excluded.manifest,
-           identity_jwt = excluded.identity_jwt,
-           published_at = excluded.published_at,
-           published_by = excluded.published_by,
-           pubkey       = excluded.pubkey`,
+           manifest           = excluded.manifest,
+           identity_jwt       = excluded.identity_jwt,
+           published_at       = excluded.published_at,
+           published_by       = excluded.published_by,
+           pubkey             = excluded.pubkey,
+           signed_manifest    = excluded.signed_manifest,
+           manifest_signature = excluded.manifest_signature`,
       )
       .bind(
         record.manifest.aid,
@@ -59,6 +65,8 @@ export class D1Storage implements Storage {
         record.publishedAt,
         record.publishedBy,
         record.pubkey,
+        record.signedManifest ?? null,
+        record.manifestSignature ?? null,
       )
       .run();
   }
@@ -550,13 +558,18 @@ function rowToRefund(row: RefundRow): RefundRecord {
 }
 
 function rowToRecord(row: AgentRow): AgentRecord {
-  return {
+  const record: AgentRecord = {
     manifest: JSON.parse(row.manifest) as Manifest,
     identityJwt: row.identity_jwt,
     publishedAt: row.published_at,
     publishedBy: row.published_by,
     pubkey: row.pubkey,
   };
+  if (row.signed_manifest && row.manifest_signature) {
+    record.signedManifest = row.signed_manifest;
+    record.manifestSignature = row.manifest_signature;
+  }
+  return record;
 }
 
 interface OauthSessionRow {

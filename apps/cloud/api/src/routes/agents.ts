@@ -12,7 +12,12 @@
 
 import { ManifestSchema } from "@agentagora/protocol";
 import { Hono } from "hono";
-import { b64uDecode, canonicalizeJsonBytes, verifyEd25519 } from "../_crypto.js";
+import {
+  b64uDecode,
+  canonicalizeJsonBytes,
+  isUsableEd25519Key,
+  verifyEd25519,
+} from "../_crypto.js";
 import type { OwnerAuthenticator } from "../auth.js";
 import type { OidcIssuer } from "../oidc.js";
 import { DEFAULT_LIMITS, type RateLimiter, enforceRateLimit } from "../rate-limit.js";
@@ -83,6 +88,13 @@ export function createAgentsRouter({ storage, ownerAuth, oidc, rateLimiter }: Ro
           error: "malformed_signature",
           message: "expected 32-byte Ed25519 public key and 64-byte signature",
         },
+        400,
+      );
+    }
+
+    if (!isUsableEd25519Key(pubkeyBytes)) {
+      return c.json(
+        { error: "malformed_signature", message: "public key is not a usable Ed25519 key" },
         400,
       );
     }
@@ -161,6 +173,9 @@ export function createAgentsRouter({ storage, ownerAuth, oidc, rateLimiter }: Ro
       publishedAt: new Date().toISOString(),
       publishedBy: ownerId,
       pubkey: pubkeyHeader,
+      // Keep what was signed, not the parsed copy: resolvers re-verify it.
+      signedManifest: new TextDecoder().decode(canonical),
+      manifestSignature: sigHeader,
     };
     await storage.putAgent(record);
     return c.json(
@@ -243,6 +258,11 @@ export function createAgentsRouter({ storage, ownerAuth, oidc, rateLimiter }: Ro
       // than trusting this raw field; it exists so the dashboard detail
       // view can render the pin without JWT parsing.
       pubkey: record.pubkey,
+      // What the publisher signed and the signature over it, so a resolver
+      // can check the manifest against `aap.pubkey` in the certificate
+      // (spec §5.3 step 6). `manifest` above has schema defaults filled in
+      // and is not what the signature covers.
+      ...signedManifestFields(record),
     });
   });
 
@@ -313,6 +333,23 @@ function viewAgent(rec: AgentRecord): {
     })),
     published_at: rec.publishedAt,
   };
+}
+
+/** The signed copy and its signature, or nothing if the row holds none it can serve. */
+function signedManifestFields(
+  record: AgentRecord,
+): { signed_manifest: unknown; manifest_signature: string } | Record<string, never> {
+  if (!record.signedManifest || !record.manifestSignature) return {};
+  try {
+    return {
+      signed_manifest: JSON.parse(record.signedManifest),
+      manifest_signature: record.manifestSignature,
+    };
+  } catch {
+    // A damaged row reads like a row without a signature: resolvers that
+    // require one refuse it, and the rest of the record stays readable.
+    return {};
+  }
 }
 
 function extractBearer(header: string | undefined): string | undefined {

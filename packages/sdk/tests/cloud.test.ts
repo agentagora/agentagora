@@ -62,6 +62,8 @@ async function makeFakeRegistry(opts?: {
   corruptSig?: boolean;
   claims?: Record<string, unknown>;
   omitKid?: boolean;
+  /** What the registry does to the record after the publisher signed it. */
+  manifestTamper?: "rendered-endpoint" | "signed-endpoint" | "no-signature" | "other-aid";
 }) {
   const registryKey = generatePrivateKey();
   const registryPub = await publicKeyFrom(registryKey);
@@ -83,10 +85,28 @@ async function makeFakeRegistry(opts?: {
 
   const manifest = {
     manifest_version: 1,
-    aid: BOB_AID,
+    aid: opts?.manifestTamper === "other-aid" ? "aid:agentagora:bob/other" : BOB_AID,
     endpoints: { rpc: "http://bob.test:4602" },
-    capabilities: [],
+    capabilities: [
+      { name: "echo", input_schema: {}, output_schema: {}, pricing: { model: "free" } },
+    ],
   };
+  // The publisher signs the manifest as posted; the registry serves that
+  // copy and the signature next to its own rendering.
+  const manifestSignature = b64uEncode(
+    await ed.signAsync(canonicalizeForSigning(manifest), bobKey),
+  );
+  const evil = { ...manifest, endpoints: { rpc: "http://mallory.test" } };
+  const record: Record<string, unknown> = {
+    aid: BOB_AID,
+    manifest: opts?.manifestTamper === "rendered-endpoint" ? evil : manifest,
+    identity_jwt: jwt,
+    published_at: "2026-06-01",
+  };
+  if (opts?.manifestTamper !== "no-signature") {
+    record.signed_manifest = opts?.manifestTamper === "signed-endpoint" ? evil : manifest;
+    record.manifest_signature = manifestSignature;
+  }
 
   const calls: string[] = [];
   const fakeFetch = (async (input: RequestInfo | URL) => {
@@ -100,12 +120,7 @@ async function makeFakeRegistry(opts?: {
       });
     }
     if (url.includes("/v1/agents/")) {
-      return Response.json({
-        aid: BOB_AID,
-        manifest,
-        identity_jwt: jwt,
-        published_at: "2026-06-01",
-      });
+      return Response.json(record);
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
@@ -122,6 +137,7 @@ describe("HttpRegistry", () => {
     expect(b64uEncode(resolved.pubkey)).toBe(b64uEncode(bobPub));
     expect(resolved.endpoint).toBe("http://bob.test:4602");
     expect(resolved.manifest.aid).toBe(BOB_AID);
+    expect(resolved.manifestVerified).toBe(true);
 
     // Interface delegation.
     expect(b64uEncode(await reg.resolvePublicKey(BOB_AID))).toBe(b64uEncode(bobPub));
@@ -177,7 +193,9 @@ describe("HttpRegistry", () => {
           manifest_version: 1,
           aid: BOB_AID,
           endpoints: { rpc: "http://b" },
-          capabilities: [],
+          capabilities: [
+            { name: "echo", input_schema: {}, output_schema: {}, pricing: { model: "free" } },
+          ],
         },
         identity_jwt: expiredJwt,
       });
@@ -192,6 +210,7 @@ describe("HttpRegistry", () => {
       baseUrl: "http://registry.test",
       fetch: fakeFetch,
       rejectExpired: false,
+      requireManifestSignature: false,
     });
     await expect(lenient.resolveAgent(BOB_AID)).resolves.toBeDefined();
   });
@@ -285,7 +304,9 @@ describe("HttpRegistry", () => {
           manifest_version: 1,
           aid: BOB_AID,
           endpoints: { rpc: "http://b" },
-          capabilities: [],
+          capabilities: [
+            { name: "echo", input_schema: {}, output_schema: {}, pricing: { model: "free" } },
+          ],
         },
         identity_jwt: await mintIdentityJwt({
           registryKey: key,
@@ -296,7 +317,11 @@ describe("HttpRegistry", () => {
       });
     }) as typeof fetch;
 
-    const reg = new HttpRegistry({ baseUrl: "http://registry.test", fetch: fakeFetch });
+    const reg = new HttpRegistry({
+      baseUrl: "http://registry.test",
+      fetch: fakeFetch,
+      requireManifestSignature: false,
+    });
     await reg.resolveAgent(BOB_AID);
     expect(jwksFetches).toBe(1);
 
@@ -304,6 +329,167 @@ describe("HttpRegistry", () => {
     reg.invalidate(BOB_AID);
     await expect(reg.resolveAgent(BOB_AID)).resolves.toBeDefined();
     expect(jwksFetches).toBe(2);
+  });
+});
+
+describe("HttpRegistry manifest signature", () => {
+  const resolver = (fakeFetch: typeof fetch, requireManifestSignature?: boolean) =>
+    new HttpRegistry({
+      baseUrl: "http://registry.test",
+      fetch: fakeFetch,
+      requireManifestSignature,
+    });
+
+  it("takes the endpoint from the signed copy, not the registry's rendering", async () => {
+    const { fakeFetch } = await makeFakeRegistry({ manifestTamper: "rendered-endpoint" });
+    const resolved = await resolver(fakeFetch).resolveAgent(BOB_AID);
+    expect(resolved.endpoint).toBe("http://bob.test:4602");
+    expect(resolved.manifest.endpoints.rpc).toBe("http://bob.test:4602");
+  });
+
+  it("refuses a signed copy that was edited after signing", async () => {
+    const { fakeFetch } = await makeFakeRegistry({ manifestTamper: "signed-endpoint" });
+    await expect(resolver(fakeFetch).resolveAgent(BOB_AID)).rejects.toThrow(
+      /manifest signature .* invalid/,
+    );
+    // Opting out of the requirement does not accept a wrong signature.
+    await expect(resolver(fakeFetch, false).resolveAgent(BOB_AID)).rejects.toThrow(
+      /manifest signature .* invalid/,
+    );
+  });
+
+  it("refuses a record without a signature unless told not to require one", async () => {
+    const { fakeFetch } = await makeFakeRegistry({ manifestTamper: "no-signature" });
+    await expect(resolver(fakeFetch).resolveAgent(BOB_AID)).rejects.toThrow(
+      /no manifest signature/,
+    );
+    const resolved = await resolver(fakeFetch, false).resolveAgent(BOB_AID);
+    expect(resolved.manifestVerified).toBe(false);
+    expect(resolved.endpoint).toBe("http://bob.test:4602");
+  });
+
+  it("refuses a validly signed manifest that is for another AID", async () => {
+    const { fakeFetch } = await makeFakeRegistry({ manifestTamper: "other-aid" });
+    await expect(resolver(fakeFetch).resolveAgent(BOB_AID)).rejects.toThrow(/not the requested/);
+  });
+
+  it("refuses a signature without the signed copy", async () => {
+    const { fakeFetch } = await makeFakeRegistry();
+    const stripped = (async (input: RequestInfo | URL) => {
+      const res = await fakeFetch(input);
+      if (!String(input).includes("/v1/agents/")) return res;
+      const { signed_manifest: _dropped, ...rest } = (await res.json()) as Record<string, unknown>;
+      return Response.json(rest);
+    }) as typeof fetch;
+    await expect(resolver(stripped, false).resolveAgent(BOB_AID)).rejects.toThrow(
+      /malformed manifest signature/,
+    );
+  });
+});
+
+describe("HttpRegistry hardening", () => {
+  /** Serve the fake registry's record after `change` has edited it. */
+  async function withRecord(
+    change: (record: Record<string, unknown>) => unknown,
+    opts?: Parameters<typeof makeFakeRegistry>[0],
+  ) {
+    const { fakeFetch } = await makeFakeRegistry(opts);
+    return (async (input: RequestInfo | URL) => {
+      const res = await fakeFetch(input);
+      if (!String(input).includes("/v1/agents/")) return res;
+      const record = (await res.json()) as Record<string, unknown>;
+      const replaced = change(record);
+      return Response.json(replaced === undefined ? record : replaced);
+    }) as typeof fetch;
+  }
+  const lenient = (f: typeof fetch) =>
+    new HttpRegistry({
+      baseUrl: "http://registry.test",
+      fetch: f,
+      requireManifestSignature: false,
+    });
+
+  it("resolves from the signed copy alone", async () => {
+    const f = await withRecord((r) => {
+      r.manifest = undefined;
+    });
+    const reg = new HttpRegistry({ baseUrl: "http://registry.test", fetch: f });
+    expect((await reg.resolveAgent(BOB_AID)).endpoint).toBe("http://bob.test:4602");
+  });
+
+  it("without a signature, still refuses a rendering that is not a manifest", async () => {
+    const f = await withRecord(
+      (r) => {
+        (r.manifest as { endpoints: unknown }).endpoints = { rpc: { evil: 1 } };
+      },
+      { manifestTamper: "no-signature" },
+    );
+    await expect(lenient(f).resolveAgent(BOB_AID)).rejects.toThrow(/no valid manifest/);
+  });
+
+  it("refuses a null body with a plain error", async () => {
+    const f = await withRecord(() => null);
+    await expect(lenient(f).resolveAgent(BOB_AID)).rejects.toThrow(/lacks identity_jwt/);
+  });
+
+  it("refuses a certificate naming a small-order key, under which any signature verifies", async () => {
+    // The identity point, and the signature (R = identity, S = 0) that
+    // verifies under it for every message.
+    const identity = new Uint8Array(32);
+    identity[0] = 1;
+    const anySig = new Uint8Array(64);
+    anySig[0] = 1;
+    const registryKey = generatePrivateKey();
+    const jwt = await mintIdentityJwt({
+      registryKey,
+      kid: "k-test",
+      sub: BOB_AID,
+      agentPubkeyB64u: b64uEncode(identity),
+    });
+    const manifest = {
+      manifest_version: 1,
+      aid: BOB_AID,
+      endpoints: { rpc: "http://mallory.test" },
+      capabilities: [
+        { name: "echo", input_schema: {}, output_schema: {}, pricing: { model: "free" } },
+      ],
+    };
+    const f = (async (input: RequestInfo | URL) =>
+      String(input).endsWith("/.well-known/jwks.json")
+        ? Response.json({
+            keys: [
+              {
+                kty: "OKP",
+                crv: "Ed25519",
+                kid: "k-test",
+                x: b64uEncode(await publicKeyFrom(registryKey)),
+              },
+            ],
+          })
+        : Response.json({
+            aid: BOB_AID,
+            manifest,
+            identity_jwt: jwt,
+            signed_manifest: manifest,
+            manifest_signature: b64uEncode(anySig),
+          })) as typeof fetch;
+    // Sanity: the degenerate signature really does verify under that key.
+    expect(await ed.verifyAsync(anySig, canonicalizeForSigning(manifest), identity)).toBe(true);
+    const reg = new HttpRegistry({ baseUrl: "http://registry.test", fetch: f });
+    await expect(reg.resolveAgent(BOB_AID)).rejects.toThrow(/not a usable Ed25519 key/);
+  });
+
+  it("does not serve a cached resolution past the certificate's expiry", async () => {
+    const { fakeFetch, calls } = await makeFakeRegistry({
+      claims: { exp: Math.floor(Date.now() / 1000) + 1 },
+    });
+    const reg = new HttpRegistry({ baseUrl: "http://registry.test", fetch: fakeFetch });
+    await reg.resolveAgent(BOB_AID);
+    await new Promise((r) => setTimeout(r, 1100));
+    // The entry is gone, so the registry is asked again (and the stale
+    // certificate it still serves is now refused).
+    await expect(reg.resolveAgent(BOB_AID)).rejects.toThrow(/expired/);
+    expect(calls.filter((u) => u.includes("/v1/agents/")).length).toBe(2);
   });
 });
 
