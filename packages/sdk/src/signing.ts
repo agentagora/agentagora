@@ -54,6 +54,46 @@ export function b64uDecode(value: string): Uint8Array {
 }
 
 /**
+ * Whether `publicKey` is a point a signature can mean something under.
+ * False for encodings that are not on the curve and for the eight
+ * small-order points: under one of those, a fixed signature verifies for
+ * any message, so it identifies nobody.
+ */
+export function isUsablePublicKey(publicKey: Uint8Array): boolean {
+  try {
+    if (publicKey.length !== 32) return false;
+    return !ed.ExtendedPoint.fromHex(publicKey, false).isSmallOrder();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verify an Ed25519 signature, refusing the degenerate cases the underlying
+ * library lets through: a small-order public key, and a signature whose R is
+ * a small-order point. With R = identity the key's holder can make one
+ * signature that verifies for every message, which would be a receipt that
+ * states nothing. Returns false on malformed input.
+ */
+export async function verifyEd25519(
+  signature: Uint8Array,
+  message: Uint8Array,
+  publicKey: Uint8Array,
+): Promise<boolean> {
+  try {
+    if (signature.length !== 64 || !isUsablePublicKey(publicKey)) return false;
+    // Lenient decoding, so that non-canonical encodings are caught as well.
+    if (ed.ExtendedPoint.fromHex(signature.slice(0, 32), true).isSmallOrder()) return false;
+    return await ed.verifyAsync(signature, message, publicKey);
+  } catch {
+    return false;
+  }
+}
+
+/** A 64-byte signature in base64url. Checked before any costly work. */
+const SIGNATURE_VALUE = /^[A-Za-z0-9_-]{86}(==)?$/;
+
+/**
  * Sign an AAP envelope in place.
  *
  * The signature is computed over the JCS canonicalization of the
@@ -80,23 +120,23 @@ export async function signEnvelope<T extends RpcRequestEnvelope | RpcResponseEnv
 
 /**
  * Verify an AAP envelope's signature against a public key.
- * Returns `true` iff the signature is valid.
+ * Returns `true` iff the signature is valid; see `verifyEd25519` for the
+ * degenerate cases it refuses. Never throws on malformed input.
  */
 export async function verifyEnvelope(
   envelope: RpcRequestEnvelope | RpcResponseEnvelope,
   publicKey: Uint8Array,
 ): Promise<boolean> {
-  const sig = envelope.aap.signature;
-  if (!sig?.value) return false;
-  const sigBytes = b64uDecode(sig.value);
-
   try {
+    const sig = envelope.aap.signature;
+    if (!SIGNATURE_VALUE.test(sig.value)) return false;
+    const sigBytes = b64uDecode(sig.value);
     const cloned = JSON.parse(JSON.stringify(envelope)) as typeof envelope;
     cloned.aap.signature = { alg: sig.alg, key_id: sig.key_id, value: "" };
     // Inside the try: an envelope that cannot be canonicalized (it carries
     // a non-integer number) is an invalid envelope, not a crash.
     const bytes = canonicalizeForSigning(cloned);
-    return await ed.verifyAsync(sigBytes, bytes, publicKey);
+    return await verifyEd25519(sigBytes, bytes, publicKey);
   } catch {
     return false;
   }
@@ -126,20 +166,21 @@ export async function signAuditEvent(
 
 /**
  * Verify an audit event's signature against a public key.
- * Returns `true` iff the signature is valid.
+ * Returns `true` iff the signature is valid; see `verifyEd25519` for the
+ * degenerate cases it refuses. Never throws on malformed input.
  */
 export async function verifyAuditEvent(event: AuditEvent, publicKey: Uint8Array): Promise<boolean> {
-  if (!event.signature?.value) return false;
-  const sigBytes = b64uDecode(event.signature.value);
-  const cloned = JSON.parse(JSON.stringify(event)) as AuditEvent;
-  cloned.signature = {
-    alg: cloned.signature.alg,
-    key_id: cloned.signature.key_id,
-    value: "",
-  };
-  const bytes = canonicalizeForSigning(cloned);
   try {
-    return await ed.verifyAsync(sigBytes, bytes, publicKey);
+    if (!SIGNATURE_VALUE.test(event.signature.value)) return false;
+    const sigBytes = b64uDecode(event.signature.value);
+    const cloned = JSON.parse(JSON.stringify(event)) as AuditEvent;
+    cloned.signature = {
+      alg: cloned.signature.alg,
+      key_id: cloned.signature.key_id,
+      value: "",
+    };
+    const bytes = canonicalizeForSigning(cloned);
+    return await verifyEd25519(sigBytes, bytes, publicKey);
   } catch {
     return false;
   }

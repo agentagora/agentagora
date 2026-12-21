@@ -26,7 +26,7 @@ import * as ed from "@noble/ed25519";
 import type { AuditLog } from "./audit.js";
 import { canonicalizeForSigning, canonicalizeJson } from "./canonical.js";
 import type { RegistryResolver } from "./registry.js";
-import { b64uDecode, b64uEncode } from "./signing.js";
+import { b64uDecode, b64uEncode, isUsablePublicKey, verifyEd25519 } from "./signing.js";
 import type { EndpointResolver } from "./transport.js";
 
 const TEXT_DECODER = new TextDecoder();
@@ -239,7 +239,7 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     }
     let valid = false;
     try {
-      valid = await ed.verifyAsync(b64uDecode(sig), canonicalizeJson(signed), pubkey);
+      valid = await verifyEd25519(b64uDecode(sig), canonicalizeJson(signed), pubkey);
     } catch {
       valid = false;
     }
@@ -297,7 +297,11 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     }
 
     const signingInput = new TextEncoder().encode(`${headerSeg}.${payloadSeg}`);
-    const valid = await ed.verifyAsync(b64uDecode(sigSeg), signingInput, b64uDecode(key.x));
+    const registryKey = b64uDecode(key.x);
+    if (!isUsablePublicKey(registryKey)) {
+      throw new Error(`HttpRegistry: JWKS key ${kid} is not a usable Ed25519 key`);
+    }
+    const valid = await verifyEd25519(b64uDecode(sigSeg), signingInput, registryKey);
     if (!valid) {
       throw new Error(`HttpRegistry: identity certificate signature for ${aid} is invalid`);
     }
@@ -355,13 +359,7 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     }
     // A small-order key would let one fixed signature verify for any
     // manifest and any envelope, so it identifies nobody.
-    let usable = false;
-    try {
-      usable = !ed.ExtendedPoint.fromHex(pubkey, false).isSmallOrder();
-    } catch {
-      usable = false;
-    }
-    if (!usable) {
+    if (!isUsablePublicKey(pubkey)) {
       throw new Error(`HttpRegistry: aap.pubkey for ${aid} is not a usable Ed25519 key`);
     }
     return {

@@ -8,6 +8,12 @@
 
 import { ErrorCodes, ErrorNames, type RpcError } from "@agentagora/protocol";
 
+/**
+ * JSON-RPC code for a request whose `aap.version` the responder does not
+ * implement. Not in AAP v0.2.1, which has no code for a version mismatch.
+ */
+export const VERSION_UNSUPPORTED = -32009;
+
 export class AAPError extends Error {
   readonly code: number;
   readonly data: Record<string, unknown> | undefined;
@@ -90,6 +96,13 @@ export class RateLimitedError extends AAPError {
   constructor(message?: string, data?: Record<string, unknown>) {
     super(ErrorCodes.RateLimited, message ?? ErrorNames[ErrorCodes.RateLimited], data);
     this.name = "RateLimitedError";
+  }
+}
+
+export class VersionUnsupportedError extends AAPError {
+  constructor(message?: string, data?: Record<string, unknown>) {
+    super(VERSION_UNSUPPORTED, message ?? "aap.version_unsupported", data);
+    this.name = "VersionUnsupportedError";
   }
 }
 
@@ -178,4 +191,5 @@ const CODE_TO_FACTORY = new Map<number, ErrorFactory>([
   [ErrorCodes.EscrowFailed, (m, d) => new EscrowFailedError(m, d)],
   [ErrorCodes.SLABreach, (m, d) => new SLABreachError(m, d)],
   [ErrorCodes.RateLimited, (m, d) => new RateLimitedError(m, d)],
+  [VERSION_UNSUPPORTED, (m, d) => new VersionUnsupportedError(m, d)],
 ]);

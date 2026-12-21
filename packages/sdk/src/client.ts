@@ -11,6 +11,7 @@
 
 import {
   AAP_VERSION,
+  AidSchema,
   type AuditEvent,
   AuditEventTypes,
   type ConversationStatus,
@@ -229,6 +230,17 @@ export class AgentAgoraClient {
       throw new Error("AgentAgoraClient.call: `signingKey` and `signingKeyId` are required");
     }
     if (!fromAid) throw new Error("AgentAgoraClient.call: `fromAid` is required");
+    // Before any escrow: a responder refuses an envelope with a malformed AID.
+    for (const [label, value] of [
+      ["fromAid", fromAid],
+      ["aid", aid],
+    ]) {
+      if (!AidSchema.safeParse(value).success) {
+        throw new Error(
+          `AgentAgoraClient.call: \`${label}\` ${JSON.stringify(value)} is not a valid AID`,
+        );
+      }
+    }
 
     // Resolve settlement channel (optional — only when options.pay set).
     let channel: SettlementChannel | undefined;

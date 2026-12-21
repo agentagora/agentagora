@@ -58,6 +58,8 @@ describe("@agentagora/sdk public API surface", () => {
         "StripeChannel",
         "UnauthorizedError",
         "UsdcBaseChannel",
+        "VERSION_UNSUPPORTED",
+        "VersionUnsupportedError",
         "X402Channel",
         "b64uDecode",
         "b64uEncode",

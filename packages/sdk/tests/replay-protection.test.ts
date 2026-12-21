@@ -154,7 +154,7 @@ describe("replay protection — timestamp window", () => {
     const res = await r.agent.handle(env2);
     expect(isError(res)).toBe(true);
     if (isError(res)) {
-      expect(res.error.message).toMatch(/invalid envelope timestamp/);
+      expect(res.error.message).toMatch(/invalid envelope aap\.timestamp/);
     }
   });
 });
