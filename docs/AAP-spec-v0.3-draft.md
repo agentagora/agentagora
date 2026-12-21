@@ -11,7 +11,6 @@
 How to read the markers in this draft:
 
 - **Decided** means the review item is recorded as accepted on issue 28.
-- **Proposed** means the editor wrote down one option so the text is complete. It is not decided, and objections on issue 28 are welcome.
 - **Open** means the review has not reached the item. The section says what holds today and what is missing.
 
 Where the reference SDK or registry does not yet do what this draft says, the gap is listed in §14.
@@ -113,11 +112,13 @@ A verifier MUST:
 
 A registry SHOULD issue certificates with a short lifetime and issue a fresh one on each read, so that a certificate a verifier holds reflects the registry's current view.
 
-**Proposed.** `aap.settlement` leaves the certificate with A1 and is defined by the settlement extension. `aap.manifest_url` becomes optional, because a resolver already holds the record it would point to. `aap.did_placeholder` (v0.2 §3.3) is removed. Whether AAP accepts identities issued elsewhere (A2A signed cards, WIMSE or SPIFFE identifiers, `did:web`) as the subject of an owner binding is open (B2).
+**Decided (A1).** `aap.settlement` leaves the certificate with A1 and is defined by the settlement extension. `aap.manifest_url` becomes optional, because a resolver already holds the record it would point to. `aap.did_placeholder` (v0.2 §3.3) is removed. Whether AAP accepts identities issued elsewhere (A2A signed cards, WIMSE or SPIFFE identifiers, `did:web`) as the subject of an owner binding is open (B2).
 
 ### 3.3 Keys
 
 Agent keys are Ed25519. An implementation MUST refuse a public key of small order wherever it accepts one: on publish, in a certificate, and before verifying any signature under it. Under such a key a fixed signature verifies for every message.
+
+A verifier MUST also refuse a signature whose R value (its first 32 bytes) is a point of small order. Some Ed25519 libraries accept one, and with it the holder of an ordinary key can produce a single signature that verifies for every message. A receipt signed that way would state nothing. Nobody without the private key can forge with it.
 
 `signature.key_id` on envelopes and events is a label chosen by the signer. A verifier MUST NOT use it to select a key. The key comes from the identity certificate of the AID that claims to have signed.
 
@@ -188,7 +189,7 @@ A manifest MUST contain `manifest_version`, `aid`, `endpoints.rpc` and at least 
 
 `manifest_version` is the version of the manifest schema, not of the manifest's content. This draft keeps `manifest_version: 1`.
 
-**Proposed.** `pricing` and `accepts` are no longer required. They are defined by the settlement extension, and a manifest without them describes a capability with no payment terms. `sla` stays optional and informative.
+**Decided (A1).** `pricing` and `accepts` are no longer required. They are defined by the settlement extension, and a manifest without them describes a capability with no payment terms. `sla` stays optional and informative.
 
 **Open (A4).** Whether AAP keeps its own manifest or defines only the signed claims that an A2A Agent Card does not carry.
 
@@ -267,7 +268,7 @@ Nothing in this draft lets a verifier detect a registry that breaks these. The m
 
 A request is one call from an initiator to a capability of a responder. AAP defines what the initiator signs and how the responder authenticates it. There are two bindings: a standalone JSON-RPC envelope (§6.2) and an A2A extension (§6.3). The record format in §7 is the same for both. The A2A binding does not yet define everything the standalone binding does (§6.3).
 
-**Proposed.** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange. Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.8).
+**Decided (A1, A2).** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange. Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.8).
 
 ### 6.1 Authenticating a request
 
@@ -282,7 +283,9 @@ A responder MUST check, in this order:
 
 The nonce is checked after the signature, so that an unauthenticated sender can neither fill the responder's nonce store nor use up a nonce the real initiator is about to send.
 
-A request that passes all four checks is **authenticated**. Every authenticated request MUST end in exactly one signed record (§7.4). A request that fails any check MUST NOT produce a record, since otherwise anyone could write to a responder's log.
+Before the freshness check, a responder MUST refuse a request in a version it does not implement (§9), and one whose AAP fields do not have the format this document gives them, including an empty nonce or `conversation_id`.
+
+A request that passes all of these checks is **authenticated**. Every authenticated request MUST end in exactly one signed record (§7.4). A request that fails any check MUST NOT produce a record, since otherwise anyone could write to a responder's log.
 
 Timestamps are ISO 8601 in UTC with millisecond precision: `2026-12-16T12:00:00.000Z`.
 
@@ -320,7 +323,7 @@ HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`.
 
 | Code | Name | Meaning |
 |---|---|---|
-| -32001 | `aap.unauthorized` | The request failed a check in §6.1 |
+| -32001 | `aap.unauthorized` | The request failed a check in §6.1, other than the version check |
 | -32002 | `aap.scope_denied` | The caller lacks a required scope |
 | -32003 | `aap.manifest_mismatch` | Manifest signature invalid or out of date |
 | -32004 | `aap.input_invalid` | Unknown method or capability, or input failed schema validation |
@@ -539,7 +542,7 @@ Maintained in this document. A new entry is added by a change to it.
 
 **Settlement.** Escrow, settlement channels, disputes and the council (v0.2.1 §7.2, §7.6, §7.7, §9, §10, §14.4, §14.5), the `aap.authorize` method, the `aap.settlement` claim, the settle and spend scopes, and the `pricing` and `accepts` manifest fields. The extension document is not written yet. Until it is, the v0.2.1 text of those sections is the only description, and it is not part of v0.3.
 
-**AP2 mandates.** **Proposed:** AP2 mandate carriage (v0.2.1 §6.5 and [`AAP-spec-ap2-binding.md`](AAP-spec-ap2-binding.md)) moves with settlement, since every binding it defines attaches a mandate to an escrow step.
+**AP2 mandates.** **Decided (A1):** AP2 mandate carriage (v0.2.1 §6.5 and [`AAP-spec-ap2-binding.md`](AAP-spec-ap2-binding.md)) moves with settlement, since every binding it defines attaches a mandate to an escrow step.
 
 Review items: A1 (decided).
 
@@ -555,7 +558,7 @@ Breaking:
 - Certificate claim `aap.settlement` removed, `aap.manifest_url` optional, `aap.did_placeholder` removed (§3.2).
 - A responder returns a receipt with every response to an authenticated request, and an initiator rejects a response without a valid one (§7.5).
 - A resolver refuses an agent whose record has no manifest signature (§5.2).
-- Small-order keys are refused (§3.3).
+- Small-order keys and signatures with a small-order R are refused (§3.3).
 - The reserved registry label `agentagora` and the self-hosted pointer document are removed (§3.1, §5.2).
 - A responder checks the addressee, then freshness, signature and nonce in that order, keeps nonces for the whole freshness window, and writes no record for a request that fails (§6.1).
 - Signed envelopes and events contain no non-integer number (§6.2, §7.1).
@@ -588,19 +591,18 @@ Added:
 
 | Draft | Reference implementation today |
 |---|---|
-| Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. Responses echo the request's version. The agent does not check the version. No -32009 |
+| Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. The agent accepts both, echoes the request's version, and refuses any other with -32009. The code is defined in the SDK and not in `@agentagora/protocol` |
 | A response without a valid receipt is rejected (§7.5) | A response with no receipt is accepted |
 | `aap.settlement` not in the certificate, `aap.manifest_url` optional (§3.2) | Both issued and both required by the schema |
 | `pricing` optional in the manifest (§4.2) | Required by the schema |
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
 | Core has no escrow events (§7.4) | The client writes `aap.escrow.*` events when a settlement channel is configured |
 | Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
-| Small-order keys refused wherever a key is accepted (§3.3) | Refused on publish and for `aap.pubkey` in the resolver. Not checked in envelope or event verification, for keys from other resolvers, or for the registry's own signing key |
 | Scopes `agent.invoke`, `agent.publish` (§3.5) | The registry issues `["agent:publish"]` in every certificate |
 | `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
 | Certificate issuer and expiry always checked, keys fetched from `<iss>` (§3.2) | The resolver has switches that turn both checks off, and fetches the key set from its configured base URL |
 | No reserved registry label, record fetched from the registry that issued the AID (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The resolver queries its one base URL whatever the label |
-| Inbound envelopes match the formats of §6.1 and §6.2 | Fields are checked to be strings. The timestamp is parsed leniently and an empty nonce or conversation id passes |
+| Envelopes match the formats of §6.1 and §6.2 | Checked for requests. The initiator does not check a response against the envelope format |
 | A refusal without a receipt is read as no answer (§6.2) | The client treats it as an ordinary error |
 | Initiator records hold no error text (§7.4, §8) | `aap.conversation.archived` after a failure stores the whole error object |
 | `aap.feedback.recorded` and AP2 mandates are outside the core (§7.4, §12) | The client can write feedback events. The agent validates `params.mandates` and both sides record mandate hashes |
@@ -615,7 +617,7 @@ Added:
 
 | Item | State | Where in this draft |
 |---|---|---|
-| A1 Settlement out of the core | Decided | §12. Follow-ons (state machine, `pricing`, AP2) are proposed in §6, §4.2, §12 |
+| A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12) |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
 | A3 MCP binding | Open | §7.8 |
 | A4 Manifest or Agent Card | Open | §4.2 |
@@ -625,14 +627,14 @@ Added:
 | B3 Delegation | Open | §3.5 |
 | B4 AID portability | Open | §3.1, §5.2 |
 | B5 Registry as trust root | Open, stated as it is | §3.3, §4.3, §5.3 |
-| C1 What a record proves | Implemented | §7.3 to §7.6 |
+| C1 What a record proves | Implemented. Receipt required: decided on 2026-12-21 | §7.3 to §7.6 |
 | C2 Counterparty evidence | Partly implemented | §7.5, §7.8 |
 | C3 Omission and forking | Open | §7.7, §7.8 |
 | C4 IETF audit architecture | Open | §7.8 |
 | C5 Privacy of records | Open | §7.8, §8 |
 | C6 Retention | Open | §7.8 |
 | D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
-| D3 Interop notes | Decided, not spec text | `docs/AAP-interop-positioning.md`, not yet rewritten |
+| D3 Interop notes | Done, not spec text | [`AAP-interop-positioning.md`](AAP-interop-positioning.md), rewritten 2026-12-16 |
 
 ---
 
