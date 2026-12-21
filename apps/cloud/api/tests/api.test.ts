@@ -111,6 +111,32 @@ describe("POST /v1/agents", () => {
     expect(body.published_by).toBe("alice");
   });
 
+  it("rejects a small-order public key, under which any signature verifies", async () => {
+    const { app } = setup();
+    // The identity point and the signature that verifies under it for any message.
+    const key = new Uint8Array(32);
+    key[0] = 1;
+    const sig = new Uint8Array(64);
+    sig[0] = 1;
+    const b64u = (b: Uint8Array) =>
+      btoa(String.fromCharCode(...b))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+    const res = await app.request("/v1/agents", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${ALICE_TOKEN}`,
+        "x-aap-pubkey": b64u(key),
+        "x-aap-signature": b64u(sig),
+      },
+      body: JSON.stringify(validManifest),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toMatch(/not a usable Ed25519 key/);
+  });
+
   it("rejects a manifest with an invalid AID", async () => {
     const { app } = setup();
     const res = await postJson(app, "/v1/agents", { ...validManifest, aid: "not-an-aid" });
@@ -143,6 +169,53 @@ describe("GET /v1/agents/:aid", () => {
     const body = (await res.json()) as { aid: string; manifest: typeof validManifest };
     expect(body.aid).toBe(validManifest.aid);
     expect(body.manifest.description).toBe("Reviews PRs");
+  });
+
+  it("returns what the publisher signed, next to the signature", async () => {
+    const { app } = setup();
+    await postJson(app, "/v1/agents", validManifest);
+    const { signature } = await signManifest(validManifest, aliceKey);
+
+    const res = await app.request(`/v1/agents/${encodeURIComponent(validManifest.aid)}`);
+    const body = (await res.json()) as {
+      manifest: Record<string, unknown>;
+      signed_manifest: Record<string, unknown>;
+      manifest_signature: string;
+    };
+    // The signed copy is the manifest as posted; the rendered one has
+    // schema defaults filled in, so it is not what the signature covers.
+    expect(body.signed_manifest).toEqual(validManifest);
+    expect(body.signed_manifest).not.toHaveProperty("privacy");
+    expect(body.manifest).toHaveProperty("privacy");
+    expect(body.manifest_signature).toBe(signature);
+  });
+
+  it("omits the signature fields for a record stored without one", async () => {
+    const { app, storage } = setup();
+    await postJson(app, "/v1/agents", validManifest);
+    const stored = await storage.getAgent(validManifest.aid);
+    if (!stored) throw new Error("expected a stored record");
+    const { signedManifest: _m, manifestSignature: _s, ...legacy } = stored;
+    await storage.putAgent(legacy);
+
+    const res = await app.request(`/v1/agents/${encodeURIComponent(validManifest.aid)}`);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).not.toHaveProperty("signed_manifest");
+    expect(body).not.toHaveProperty("manifest_signature");
+  });
+
+  it("still serves a record whose stored signed copy is damaged, without the signature", async () => {
+    const { app, storage } = setup();
+    await postJson(app, "/v1/agents", validManifest);
+    const stored = await storage.getAgent(validManifest.aid);
+    if (!stored) throw new Error("expected a stored record");
+    await storage.putAgent({ ...stored, signedManifest: "{not json" });
+
+    const res = await app.request(`/v1/agents/${encodeURIComponent(validManifest.aid)}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).not.toHaveProperty("signed_manifest");
+    expect(body).not.toHaveProperty("manifest_signature");
   });
 
   it("returns 404 with structured error for unknown AID", async () => {

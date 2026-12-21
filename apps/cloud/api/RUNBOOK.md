@@ -12,6 +12,8 @@ Steady-state ops + incident response. First-time provisioning is in [DEPLOY.md](
 
 **When to do this.** A new `apps/cloud/api/migrations/000N_*.sql` file lands. Migrations are forward-only.
 
+**Order.** Apply the migration before deploying the code that needs it. Migrations here only add tables and columns, so the old code keeps working against the new schema, while new code that names a column the database does not have yet fails every query on that table. `0009_manifest_signature.sql` is one of these: the agents queries select the two new columns.
+
 **Steps.**
 
 ```bash

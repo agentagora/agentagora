@@ -16,7 +16,7 @@ That document tracks the live Worker. This page is a brief tour.
 | GET | `/.well-known/jwks.json` | Active OIDC public keys |
 | POST | `/v1/agents` | Publish (or update) a manifest |
 | GET | `/v1/agents` | List / search agents |
-| GET | `/v1/agents/:aid` | Resolve one AID |
+| GET | `/v1/agents/:aid` | Resolve one AID. Returns `manifest` (schema defaults filled in), `identity_jwt`, and `signed_manifest` with `manifest_signature`: the manifest as the publisher signed it and the Ed25519 signature over its RFC 8785 bytes |
 | POST | `/v1/audit/ingest` | Batch-ingest signed audit events |
 | GET | `/v1/conversations/:id` | Read the audit chain for a conversation |
 | POST | `/v1/disputes` | File a dispute case |

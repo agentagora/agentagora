@@ -22,6 +22,15 @@ export interface AgentRecord {
    * against this key — TOFU pin defends against bearer-token leaks.
    */
   pubkey: string;
+  /**
+   * The manifest exactly as the publisher signed it, as RFC 8785 text, and
+   * the detached Ed25519 signature over those bytes (base64url). `manifest`
+   * above is the schema-parsed copy with defaults filled in, so it is not
+   * what the signature covers. Absent on rows written before the registry
+   * kept the signature.
+   */
+  signedManifest?: string;
+  manifestSignature?: string;
 }
 
 export interface SearchFilter {

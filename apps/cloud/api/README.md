@@ -13,7 +13,7 @@ The control-plane backend for the AgentAgora network: registry, identity issuanc
 | GET | `/.well-known/jwks.json` | – | Active OIDC public keys (`503` until `OIDC_SIGNING_KEY` is set) |
 | POST | `/v1/agents` | Bearer + sig | Publish (or update) a manifest |
 | GET | `/v1/agents` | – | List / search agents (`?capability=`, `?accepts=`, `?q=`) |
-| GET | `/v1/agents/:aid` | – | Resolve one AID |
+| GET | `/v1/agents/:aid` | – | Resolve one AID (`manifest`, `identity_jwt`, and the publisher-signed `signed_manifest` + `manifest_signature`) |
 | POST | `/v1/audit/ingest` | Per-event sig | Batch-ingest signed audit events |
 | GET | `/v1/conversations/:id` | – | Read the audit chain for a conversation |
 | POST | `/v1/disputes` | Bearer | File a dispute case |

@@ -21,10 +21,10 @@
  * Web-standards only: fetch + @noble crypto, no Node-specific APIs.
  */
 
-import type { Manifest } from "@agentagora/protocol";
+import { type Manifest, ManifestSchema } from "@agentagora/protocol";
 import * as ed from "@noble/ed25519";
 import type { AuditLog } from "./audit.js";
-import { canonicalizeForSigning } from "./canonical.js";
+import { canonicalizeForSigning, canonicalizeJson } from "./canonical.js";
 import type { RegistryResolver } from "./registry.js";
 import { b64uDecode, b64uEncode } from "./signing.js";
 import type { EndpointResolver } from "./transport.js";
@@ -42,7 +42,17 @@ export interface ResolvedAgent {
   readonly pubkey: Uint8Array;
   /** The agent's RPC endpoint (`manifest.endpoints.rpc`). */
   readonly endpoint: string;
+  /**
+   * The manifest. When `manifestVerified` is true this is parsed from the
+   * copy the publisher signed, not from the registry's own rendering.
+   */
   readonly manifest: Manifest;
+  /**
+   * Whether the manifest's publisher signature was checked against the
+   * certificate's `aap.pubkey`. False only when the resolver was built
+   * with `requireManifestSignature: false` and the registry served none.
+   */
+  readonly manifestVerified: boolean;
   /**
    * The accountable owner (`aap.owner`) as asserted by the registry in the
    * identity certificate. What this identifies, and how strongly, depends
@@ -80,6 +90,14 @@ export interface HttpRegistryOptions {
   issuer?: string | false;
   /** Expected `aud` of identity certificates. Not checked unless set. */
   audience?: string;
+  /**
+   * Refuse an agent whose record carries no publisher signature over the
+   * manifest. Defaults to TRUE (spec §5.3 step 6). Set false only against
+   * a registry that does not serve `signed_manifest`; the endpoint then
+   * rests on the registry's word alone. A signature that is present and
+   * wrong is refused either way.
+   */
+  requireManifestSignature?: boolean;
 }
 
 interface JwksKey {
@@ -108,6 +126,7 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
   private readonly cache = new Map<string, CacheEntry>();
   private readonly issuer: string | false;
   private readonly audience: string | undefined;
+  private readonly requireManifestSignature: boolean;
   private jwksCache: { keys: JwksKey[]; expiresAt: number } | undefined;
 
   constructor(options: HttpRegistryOptions) {
@@ -118,6 +137,7 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     this.issuer =
       options.issuer === false ? false : (options.issuer ?? this.baseUrl).replace(/\/+$/, "");
     this.audience = options.audience;
+    this.requireManifestSignature = options.requireManifestSignature ?? true;
   }
 
   async resolveAgent(aid: string): Promise<ResolvedAgent> {
@@ -130,23 +150,39 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     if (!res.ok) {
       throw new Error(`HttpRegistry: GET /v1/agents/${aid} → HTTP ${res.status}`);
     }
-    const body = (await res.json()) as {
+    const body = ((await res.json()) ?? {}) as {
       aid?: string;
-      manifest?: Manifest;
+      manifest?: unknown;
       identity_jwt?: string;
+      signed_manifest?: unknown;
+      manifest_signature?: unknown;
     };
-    if (!body.manifest || !body.identity_jwt) {
-      throw new Error(`HttpRegistry: registry response for ${aid} lacks manifest/identity_jwt`);
+    if (typeof body.identity_jwt !== "string") {
+      throw new Error(`HttpRegistry: registry response for ${aid} lacks identity_jwt`);
     }
 
     const cert = await this.verifyIdentityCertificate(aid, body.identity_jwt);
-    const endpoint = body.manifest.endpoints?.rpc;
-    if (!endpoint) {
-      throw new Error(`HttpRegistry: manifest for ${aid} declares no endpoints.rpc`);
+    const signed = await this.verifySignedManifest(aid, body, cert.pubkey);
+    if (!signed && this.requireManifestSignature) {
+      throw new Error(`HttpRegistry: registry record for ${aid} carries no manifest signature`);
     }
+    const manifest = signed ?? this.parseUnsignedManifest(aid, body.manifest);
+    const endpoint = manifest.endpoints.rpc;
 
-    const resolved: ResolvedAgent = { aid, endpoint, manifest: body.manifest, ...cert };
-    this.cache.set(aid, { resolved, expiresAt: Date.now() + this.cacheTtlMs });
+    const resolved: ResolvedAgent = {
+      aid,
+      endpoint,
+      manifest,
+      manifestVerified: signed !== undefined,
+      pubkey: cert.pubkey,
+      owner: cert.owner,
+      scopes: cert.scopes,
+      issuer: cert.issuer,
+    };
+    // Never cache past the certificate's own expiry (spec §5.3 step 7).
+    const ttlEnd = Date.now() + this.cacheTtlMs;
+    const expiresAt = cert.expiresAtMs === undefined ? ttlEnd : Math.min(ttlEnd, cert.expiresAtMs);
+    this.cache.set(aid, { resolved, expiresAt });
     return resolved;
   }
 
@@ -167,6 +203,62 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
   }
 
   /**
+   * The registry's own rendering of the manifest, used only when no signed
+   * copy was served and the resolver was told not to require one. Parsed
+   * against the schema so the endpoint is at least a URL string.
+   */
+  private parseUnsignedManifest(aid: string, manifest: unknown): Manifest {
+    const parsed = ManifestSchema.safeParse(manifest);
+    if (!parsed.success) {
+      throw new Error(`HttpRegistry: registry response for ${aid} has no valid manifest`);
+    }
+    if (parsed.data.aid !== aid) {
+      throw new Error(`HttpRegistry: manifest is for ${parsed.data.aid}, not the requested ${aid}`);
+    }
+    return parsed.data;
+  }
+
+  /**
+   * Check the publisher's signature over the manifest against the key in
+   * the verified certificate, and return the manifest parsed from the
+   * signed copy. Returns undefined when the record carries no signature;
+   * throws when it carries one that does not hold.
+   */
+  private async verifySignedManifest(
+    aid: string,
+    body: { signed_manifest?: unknown; manifest_signature?: unknown },
+    pubkey: Uint8Array,
+  ): Promise<Manifest | undefined> {
+    if (body.signed_manifest === undefined && body.manifest_signature === undefined) {
+      return undefined;
+    }
+    const signed = body.signed_manifest;
+    const sig = body.manifest_signature;
+    if (signed === null || typeof signed !== "object" || typeof sig !== "string") {
+      throw new Error(`HttpRegistry: malformed manifest signature for ${aid}`);
+    }
+    let valid = false;
+    try {
+      valid = await ed.verifyAsync(b64uDecode(sig), canonicalizeJson(signed), pubkey);
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      throw new Error(`HttpRegistry: manifest signature for ${aid} is invalid`);
+    }
+    const parsed = ManifestSchema.safeParse(signed);
+    if (!parsed.success) {
+      throw new Error(`HttpRegistry: signed manifest for ${aid} is not a valid manifest`);
+    }
+    if (parsed.data.aid !== aid) {
+      throw new Error(
+        `HttpRegistry: signed manifest is for ${parsed.data.aid}, not the requested ${aid}`,
+      );
+    }
+    return parsed.data;
+  }
+
+  /**
    * Verify the registry-issued identity certificate (compact EdDSA JWT)
    * against the registry's JWKS and return the agent's signing pubkey
    * from the `aap.pubkey` claim.
@@ -174,7 +266,9 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
   private async verifyIdentityCertificate(
     aid: string,
     jwt: string,
-  ): Promise<Pick<ResolvedAgent, "pubkey" | "owner" | "scopes" | "issuer">> {
+  ): Promise<
+    Pick<ResolvedAgent, "pubkey" | "owner" | "scopes" | "issuer"> & { expiresAtMs?: number }
+  > {
     const segments = jwt.split(".");
     if (segments.length !== 3) {
       throw new Error(`HttpRegistry: identity certificate for ${aid} is not a compact JWT`);
@@ -259,7 +353,24 @@ export class HttpRegistry implements RegistryResolver, EndpointResolver {
     if (pubkey.length !== 32) {
       throw new Error(`HttpRegistry: aap.pubkey for ${aid} is not a 32-byte Ed25519 key`);
     }
-    return { pubkey, owner, scopes, issuer: claims.iss ?? "" };
+    // A small-order key would let one fixed signature verify for any
+    // manifest and any envelope, so it identifies nobody.
+    let usable = false;
+    try {
+      usable = !ed.ExtendedPoint.fromHex(pubkey, false).isSmallOrder();
+    } catch {
+      usable = false;
+    }
+    if (!usable) {
+      throw new Error(`HttpRegistry: aap.pubkey for ${aid} is not a usable Ed25519 key`);
+    }
+    return {
+      pubkey,
+      owner,
+      scopes,
+      issuer: claims.iss ?? "",
+      ...(typeof claims.exp === "number" ? { expiresAtMs: claims.exp * 1000 } : {}),
+    };
   }
 
   private async loadJwks(force = false): Promise<JwksKey[]> {
