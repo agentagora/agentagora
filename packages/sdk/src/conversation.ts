@@ -41,13 +41,12 @@ export interface ConversationSnapshot {
   readonly error: { code: number; message: string; data?: Record<string, unknown> } | undefined;
   readonly audit: AuditLog;
   /**
-   * The responder's signed record of this call, when it returned one:
+   * The responder's signed record of this call:
    * `aap.invocation.completed` (digests of the request and the result) or
    * `aap.invocation.failed` (digest of the request and the error code). It
-   * has been checked against what was sent and what came back. Undefined
-   * when the responder sent none, or refused the request before
-   * authenticating it.
+   * has been checked against what was sent and what came back. A response
+   * without one never becomes a snapshot; `callRich` throws instead.
    */
-  readonly receipt?: AuditEvent;
+  readonly receipt: AuditEvent;
   readonly refund?: ConversationRefund;
 }

@@ -165,22 +165,28 @@ describe("receipt returned in the response", () => {
     const completed = eventOfType(bobLog.events, "aap.invocation.completed");
 
     expect(conv.receipt).toEqual(completed);
-    if (!conv.receipt) throw new Error("no receipt");
     expect(await verifyAuditEvent(conv.receipt, await publicKeyFrom(rig.bobKey))).toBe(true);
 
     const ack = eventOfType(conv.audit.events, "aap.acknowledged");
     expect(ack.data.receipt_hash).toBe(hashEvent(completed));
   });
 
-  it("accepts a response without a receipt", async () => {
+  it("rejects a result without a receipt", async () => {
     const { call } = await callWithRewrittenResponse((response) => {
       response.aap.receipt = undefined;
     });
-    const conv = await call();
-    expect(conv.result).toEqual({ reply: "pong: hello", echoedMessage: "hello" });
-    expect(conv.receipt).toBeUndefined();
-    const ack = eventOfType(conv.audit.events, "aap.acknowledged");
-    expect(ack.data.receipt_hash).toBeUndefined();
+    await expect(call()).rejects.toThrow(/receipt rejected: the response carries none/);
+  });
+
+  it("throws a refusal without a receipt instead of returning it as the outcome", async () => {
+    const { call } = await callWithRewrittenResponse((response) => {
+      response.aap.receipt = undefined;
+    }, "crash");
+    await expect(call()).rejects.toMatchObject({
+      code: -32099,
+      unconfirmed: true,
+      message: expect.stringMatching(/without a receipt.*intentional handler failure/),
+    });
   });
 
   it("rejects a result that the receipt does not cover", async () => {
@@ -272,10 +278,10 @@ describe("failed calls", () => {
       signingKey: new Uint8Array(32).fill(9),
       signingKeyId: rig.aliceKeyId,
     });
-    const conv = await mallory.callRich(rig.bobAgent.aid, "ping", { message: "hello" });
-    expect(conv.error?.code).toBe(-32001);
-    expect(conv.receipt).toBeUndefined();
-    expect(rig.bobAgent.getAuditLog(conv.id)).toBeUndefined();
+    await expect(
+      mallory.callRich(rig.bobAgent.aid, "ping", { message: "hello" }),
+    ).rejects.toMatchObject({ code: -32001, unconfirmed: true });
+    expect(rig.bobAgent.listConversations()).toEqual([]);
   });
 
   it("rejects a failure record that names a different error", async () => {

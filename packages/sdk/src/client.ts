@@ -13,6 +13,7 @@ import {
   AAP_VERSION,
   AidSchema,
   type AuditEvent,
+  AuditEventSchema,
   AuditEventTypes,
   type ConversationStatus,
   ConversationStatuses,
@@ -20,8 +21,12 @@ import {
   type MandatesBlock,
   Methods,
   type RpcErrorResponseEnvelope,
+  RpcErrorResponseEnvelopeSchema,
   type RpcRequestEnvelope,
+  type RpcResponseEnvelope,
   type RpcSuccessResponseEnvelope,
+  RpcSuccessResponseEnvelopeSchema,
+  SUPPORTED_AAP_VERSIONS,
 } from "@agentagora/protocol";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
@@ -35,7 +40,7 @@ import {
 } from "./audit.js";
 import { HttpRegistry, type ResolvedAgent } from "./cloud.js";
 import type { ConversationSnapshot } from "./conversation.js";
-import { AAPError, CallRefundedError } from "./errors.js";
+import { AAPError, CallRefundedError, VersionUnsupportedError } from "./errors.js";
 import type { RegistryResolver } from "./registry.js";
 import type { EscrowHandle, SettlementChannel } from "./settlement/index.js";
 import { signEnvelope, verifyAuditEvent, verifyEnvelope } from "./signing.js";
@@ -187,21 +192,25 @@ export class AgentAgoraClient {
   ): Promise<T> {
     const snapshot = await this.callRich(aid, capabilityName, input, options);
     if (snapshot.error) {
+      const failure = AAPError.fromRpc(snapshot.error);
+      failure.conversationId = snapshot.id;
       // Paid call that returned an RPC error — escrow has already been
       // refunded inside callRich(). Surface the refund metadata so the
       // caller sees auto_refund happened without inspecting the audit
       // log.
       const refundData = extractRefundContext(snapshot);
       if (refundData) {
-        throw new CallRefundedError({
-          cause: AAPError.fromRpc(snapshot.error),
+        const refunded = new CallRefundedError({
+          cause: failure,
           escrowId: refundData.escrowId,
           channelId: refundData.channelId,
           refundTxId: refundData.refundTxId,
           refundError: refundData.refundError,
         });
+        refunded.conversationId = snapshot.id;
+        throw refunded;
       }
-      throw AAPError.fromRpc(snapshot.error);
+      throw failure;
     }
     return snapshot.result as T;
   }
@@ -209,8 +218,13 @@ export class AgentAgoraClient {
   /**
    * Call a capability and return a full ConversationSnapshot — result,
    * status, audit log, etc. Does NOT throw on RPC errors; inspect the
-   * returned snapshot's `error` field instead. Still throws on
-   * signature verification failure (a security-critical condition).
+   * returned snapshot's `error` field instead. Throws when there is no
+   * outcome to rely on: the response is not validly signed, is malformed,
+   * belongs to another request, or carries no valid receipt. The call may
+   * have run all the same, so such an error has `unconfirmed` and
+   * `conversationId` set. A refusal without a receipt keeps the responder's
+   * error code. An error from the transport or the resolver is wrapped in an
+   * `AAPError` with the same message and the original as `cause`.
    */
   async callRich(
     aid: string,
@@ -313,6 +327,8 @@ export class AgentAgoraClient {
     // path refunds explicitly inside the try; transport / signature /
     // unexpected throws refund in the catch).
     let escrowSettled = false;
+    // Digest of a request that was sent and has no valid answer yet.
+    let unanswered: string | undefined;
     try {
       // Build, sign, send the request.
       const request: RpcRequestEnvelope = {
@@ -341,15 +357,15 @@ export class AgentAgoraClient {
       await signEnvelope(request, { privateKey: signingKey, keyId: signingKeyId });
       const requestHash = hashEnvelope(request);
 
-      const response = await transport.send(request);
+      unanswered = requestHash;
+      const response = await transport.send(request).catch(rethrowAsAAPError);
 
       // Verify the responder's signature.
-      const responderKey = await resolver.resolvePublicKey(aid);
+      const responderKey = await resolver.resolvePublicKey(aid).catch(rethrowAsAAPError);
       const valid = await verifyEnvelope(response, responderKey);
       if (!valid) {
-        // Hard failure — do not write further audit (we cannot trust
-        // anything from the responder in this state). The catch below
-        // refunds and re-throws.
+        // Hard failure: nothing from the responder can be trusted in this
+        // state. The catch below refunds, closes the chain and re-throws.
         throw new AAPError(ErrorCodes.Unauthorized, "response signature verification failed");
       }
       // A valid signature only proves the responder signed *some* envelope.
@@ -367,55 +383,68 @@ export class AgentAgoraClient {
         );
       }
 
+      const malformed = checkResponseFormat(response);
+      if (malformed) throw malformed;
+
       let snapshotError:
         | { code: number; message: string; data?: Record<string, unknown> }
         | undefined;
       let result: unknown;
-      let receipt: AuditEvent | undefined;
+      const sent = (response.aap as { receipt?: AuditEvent }).receipt;
+      let receipt: AuditEvent;
       let status: ConversationStatus;
 
       if ("error" in response) {
         const wireErr = (response as RpcErrorResponseEnvelope).error;
         snapshotError = wireErr;
         status = ConversationStatuses.Cancelled;
-        // A responder that authenticated the request returns a signed
-        // failure record. Same rule as on success: optional, but if present
-        // it must be about this request and this error.
-        receipt = (response.aap as { receipt?: AuditEvent }).receipt;
-        if (receipt !== undefined) {
-          const problem = await checkReceipt(receipt, {
-            type: INVOCATION_FAILED,
-            responderAid: aid,
-            responderKey,
-            conversationId,
-            requestHash,
-            outcome: ["error_code", wireErr?.code],
+        if (sent === undefined) {
+          // Either the responder did not authenticate the request, or it
+          // issues no receipts. The first kind can be provoked with a damaged
+          // copy of the request while the real one is carried out, so this
+          // counts as no answer: it is thrown, never returned as the outcome.
+          throw AAPError.fromRpc({
+            code: wireErr.code,
+            message: `refused without a receipt, so the call may still have run: ${wireErr.message}`,
+            data: wireErr.data,
           });
-          if (problem) {
-            throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
-          }
         }
+        const problem = await checkReceipt(sent, {
+          type: INVOCATION_FAILED,
+          responderAid: aid,
+          responderKey,
+          conversationId,
+          requestHash,
+          outcome: ["error_code", wireErr.code],
+        });
+        if (problem) {
+          throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
+        }
+        receipt = sent;
       } else {
         result = (response as RpcSuccessResponseEnvelope).result;
         status = ConversationStatuses.Archived;
-        // The responder may return its signed completed event as a receipt.
-        // An absent receipt is accepted (AAP v0.2.1 has none); a receipt
-        // that is present must be about this request and this result.
+        // The responder's signed completed event is the initiator's only
+        // evidence of the exchange, so a result without one is not accepted.
         const resultHash = hashResult(result);
-        receipt = (response.aap as { receipt?: AuditEvent }).receipt;
-        if (receipt !== undefined) {
-          const problem = await checkReceipt(receipt, {
-            type: AuditEventTypes.InvocationCompleted,
-            responderAid: aid,
-            responderKey,
-            conversationId,
-            requestHash,
-            outcome: ["result_hash", resultHash],
-          });
-          if (problem) {
-            throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
-          }
+        if (sent === undefined) {
+          throw new AAPError(
+            ErrorCodes.Unauthorized,
+            "receipt rejected: the response carries none",
+          );
         }
+        const problem = await checkReceipt(sent, {
+          type: AuditEventTypes.InvocationCompleted,
+          responderAid: aid,
+          responderKey,
+          conversationId,
+          requestHash,
+          outcome: ["result_hash", resultHash],
+        });
+        if (problem) {
+          throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
+        }
+        receipt = sent;
         // Audit: acknowledged. Only on success — failure paths do not
         // emit ack because the initiator hasn't accepted any work.
         await writeEvent(log, {
@@ -429,10 +458,12 @@ export class AgentAgoraClient {
             responder: aid,
             request_hash: requestHash,
             result_hash: resultHash,
-            ...(receipt ? { receipt_hash: hashEvent(receipt) } : {}),
+            receipt_hash: hashEvent(receipt),
           },
         });
       }
+
+      unanswered = undefined;
 
       // Settle the escrow based on outcome.
       let snapshotRefund: RefundContext | undefined;
@@ -478,7 +509,7 @@ export class AgentAgoraClient {
               error: snapshotError,
               // What was refused, and the responder's record of refusing it.
               request_hash: requestHash,
-              ...(receipt ? { receipt_hash: hashEvent(receipt) } : {}),
+              receipt_hash: hashEvent(receipt),
             }
           : { status },
       });
@@ -497,10 +528,11 @@ export class AgentAgoraClient {
         result,
         error: snapshotError,
         audit: log,
-        ...(receipt ? { receipt } : {}),
+        receipt,
         ...(snapshotRefund ? { refund: refundContextToSnapshot(snapshotRefund) } : {}),
       } as ConversationSnapshot;
-    } catch (err) {
+    } catch (caught) {
+      let err: unknown = caught;
       // Pre-RPC-result failure: transport blew up, response signature
       // didn't verify, or any unexpected throw between escrow.funded
       // and capture/refund. We still owe the payer their money.
@@ -515,13 +547,39 @@ export class AgentAgoraClient {
         );
         escrowSettled = true;
         const cause = err instanceof Error ? err : new Error(String(err));
-        throw new CallRefundedError({
+        err = new CallRefundedError({
           cause,
           escrowId: escrowHandle.escrowId,
           channelId: channel.id,
           refundTxId: refund.refundTxId,
           refundError: refund.refundError,
         });
+      }
+      for (const e of [caught, err]) {
+        if (!(e instanceof AAPError)) continue;
+        e.conversationId = conversationId;
+        if (unanswered !== undefined) e.unconfirmed = true;
+      }
+      try {
+        // Close the chain. With a request out and nothing valid back, say so.
+        await writeEvent(log, {
+          type: AuditEventTypes.ConversationArchived,
+          actorAid: fromAid,
+          privateKey: signingKey,
+          keyId: signingKeyId,
+          data: {
+            status: ConversationStatuses.Cancelled,
+            ...(unanswered !== undefined
+              ? {
+                  unconfirmed: true,
+                  request_hash: unanswered,
+                  ...(caught instanceof AAPError ? { error_code: caught.code } : {}),
+                }
+              : {}),
+          },
+        });
+      } catch {
+        // The error of the call matters more than the missing closing event.
       }
       throw err;
     }
@@ -713,12 +771,66 @@ function refundContextToSnapshot(ctx: RefundContext): {
 }
 
 /**
+ * A failure of the transport or the resolver after a request went out. Always
+ * a new error, so the caller's own object is never changed and every such
+ * failure can carry `unconfirmed` and `conversationId`.
+ */
+function rethrowAsAAPError(cause: unknown): never {
+  const known = cause instanceof AAPError && Number.isInteger(cause.code) ? cause : undefined;
+  const error = AAPError.fromRpc({
+    code: known?.code ?? ErrorCodes.Internal,
+    message: cause instanceof Error ? cause.message : String(cause),
+    ...(known?.data ? { data: known.data } : {}),
+  });
+  error.cause = cause;
+  throw error;
+}
+
+function isAuditEvent(value: unknown): value is AuditEvent {
+  return AuditEventSchema.safeParse(value).success && (value as AuditEvent).data !== undefined;
+}
+
+/**
+ * Check a signed response against the envelope format. Returns the error to
+ * throw, or undefined when it is well formed.
+ */
+function checkResponseFormat(response: RpcResponseEnvelope): AAPError | undefined {
+  const { version } = response.aap;
+  if (!(SUPPORTED_AAP_VERSIONS as readonly unknown[]).includes(version)) {
+    return new VersionUnsupportedError("the response is in an unsupported AAP version", {
+      // Not `supported`: with this code that names the responder's versions.
+      response_version: version,
+      accepted: [...SUPPORTED_AAP_VERSIONS],
+    });
+  }
+  const isError = "error" in response;
+  if (isError && "result" in response) {
+    return new AAPError(
+      ErrorCodes.Unauthorized,
+      "invalid response envelope: both result and error are present",
+    );
+  }
+  const schema = isError ? RpcErrorResponseEnvelopeSchema : RpcSuccessResponseEnvelopeSchema;
+  const issue = schema.safeParse(response).error?.issues[0];
+  const code = isError
+    ? (response as { error?: { code?: unknown } | null }).error?.code
+    : undefined;
+  return issue
+    ? new AAPError(
+        ErrorCodes.Unauthorized,
+        `invalid response envelope ${issue.path.join(".")}: ${issue.message}`,
+        Number.isInteger(code) ? { received_code: code } : undefined,
+      )
+    : undefined;
+}
+
+/**
  * Check a receipt returned in a response. Returns a description of the
  * first problem, or undefined when the receipt is the responder's signed
  * record of the expected type for this request and this outcome.
  */
 async function checkReceipt(
-  receipt: AuditEvent,
+  receipt: unknown,
   expected: {
     type: string;
     responderAid: string;
@@ -729,28 +841,17 @@ async function checkReceipt(
     outcome: [field: "result_hash" | "error_code", value: unknown];
   },
 ): Promise<string | undefined> {
-  if (
-    receipt === null ||
-    typeof receipt !== "object" ||
-    receipt.data === null ||
-    typeof receipt.data !== "object"
-  ) {
-    return "not an audit event";
-  }
+  // Only the verdict is used: hashes and the signature cover the event as sent.
+  if (!isAuditEvent(receipt)) return "not an audit event";
   if (receipt.type !== expected.type) return `type is ${String(receipt.type)}`;
   if (receipt.actor_aid !== expected.responderAid) return "not issued by the responder";
   if (receipt.conversation_id !== expected.conversationId) return "for another conversation";
-  if (receipt.data?.request_hash !== expected.requestHash) return "request_hash does not match";
+  if (receipt.data.request_hash !== expected.requestHash) return "request_hash does not match";
   const [field, value] = expected.outcome;
   // The record must state the outcome: two absent values do not "match".
   if (value === undefined || value === null || receipt.data[field] !== value) {
     return `${field} does not match`;
   }
-  let signed = false;
-  try {
-    signed = await verifyAuditEvent(receipt, expected.responderKey);
-  } catch {
-    signed = false;
-  }
+  const signed = await verifyAuditEvent(receipt, expected.responderKey);
   return signed ? undefined : "signature does not verify";
 }

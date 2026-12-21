@@ -84,7 +84,7 @@ console.log(bob.getAuditLog(conv.id)?.verifyChain()); // true (Bob's chain)
 | Signing and verification (Ed25519 over RFC 8785 JCS) | Implemented |
 | Hash-chained audit log (`AuditLog`, `hashEvent`, `verifyChain`) | Implemented |
 | Request and result digests in the invocation events (`hashEnvelope`, `hashResult`) | Implemented |
-| Receipt returned in the response and checked by the initiator (`ConversationSnapshot.receipt`) | Implemented; not in AAP v0.2.1 |
+| Receipt returned in the response and required by the initiator (`ConversationSnapshot.receipt`) | Implemented; not in AAP v0.2.1. A responder that sends none cannot be called |
 | Signed record for a failed call (`aap.invocation.failed`) | Implemented; not in AAP v0.2.1 |
 | `createAgent` / `capability` / `fetchHandler()` | Implemented |
 | `AgentAgoraClient.call` / `callRich` over `HttpTransport` | Implemented (`aap.invoke` only) |

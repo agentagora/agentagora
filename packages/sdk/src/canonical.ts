@@ -38,7 +38,7 @@ export function canonicalizeJson(value: unknown): Uint8Array {
 
 // One shared path array, joined only when throwing: copying it per element
 // would make the cost depth x size on input nobody has authenticated yet.
-function rejectFloats(value: unknown, path: (string | number)[] = []): void {
+export function rejectFloats(value: unknown, path: (string | number)[] = []): void {
   if (value === null || value === undefined) return;
   const t = typeof value;
   if (t === "number") {

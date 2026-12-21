@@ -1,7 +1,7 @@
 import * as ed from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha512";
 import { describe, expect, it } from "vitest";
-import { verifyEd25519 } from "../src/_crypto.js";
+import { canonicalizeJsonBytes, verifyAuditEvent, verifyEd25519 } from "../src/_crypto.js";
 
 describe("verifyEd25519", () => {
   it("refuses a small-order key, under which one signature fits every message", async () => {
@@ -39,5 +39,23 @@ describe("verifyEd25519", () => {
     const message = new TextEncoder().encode("anything");
     const sig = await ed.signAsync(message, key);
     expect(await verifyEd25519(sig, message, await ed.getPublicKeyAsync(key))).toBe(true);
+  });
+});
+
+describe("verifyAuditEvent", () => {
+  it("refuses a signed null replaced by a non-finite number", async () => {
+    const key = ed.utils.randomPrivateKey();
+    const pub = await ed.getPublicKeyAsync(key);
+    const event = {
+      event_id: "evt_1",
+      data: { note: null },
+      signature: { alg: "EdDSA", key_id: "k", value: "" },
+    };
+    const sig = await ed.signAsync(canonicalizeJsonBytes(event), key);
+    event.signature.value = Buffer.from(sig).toString("base64url");
+    expect(await verifyAuditEvent(event as never, pub)).toBe(true);
+    // `1e999` parses to Infinity, which JSON.stringify writes as null.
+    const swapped = JSON.parse(JSON.stringify(event).replace('"note":null', '"note":1e999'));
+    expect(await verifyAuditEvent(swapped, pub)).toBe(false);
   });
 });
