@@ -50,6 +50,16 @@ describe("CapabilitySchema", () => {
     expect(r.success).toBe(true);
   });
 
+  it("a capability without pricing or accepts is valid", () => {
+    const { pricing: _p, accepts: _a, ...bare } = baseCap;
+    const r = CapabilitySchema.safeParse(bare);
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.pricing).toBeUndefined();
+      expect(r.data.accepts).toEqual([]);
+    }
+  });
+
   it("rejects capability name with invalid identifier characters", () => {
     expect(CapabilitySchema.safeParse({ ...baseCap, name: "review-pr" }).success).toBe(false);
   });

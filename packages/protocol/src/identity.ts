@@ -59,7 +59,7 @@ export function isPublicRegistry(parsed: ParsedAid): boolean {
 
 /**
  * Identity Certificate claims (the JWT payload issued by the registry).
- * Mirrors AAP-spec section 3.2.
+ * Mirrors the v0.3 draft, section 3.2 (docs/AAP-spec-v0.3-draft.md).
  *
  * Note: signature verification of the JWT itself happens in the SDK
  * (using `jose` against the registry's JWKS). This schema validates
@@ -74,9 +74,11 @@ export const IdentityCertificateClaimsSchema = z.object({
   "aap.owner": z.string(),
   "aap.scopes": z.array(z.string()),
   "aap.pubkey": z.string(), // base64url-encoded Ed25519 public key
-  "aap.manifest_url": z.string().url(),
-  "aap.settlement": z.record(z.unknown()),
-  "aap.did_placeholder": z.string().optional(),
+  /** Optional: a resolver already holds the record this would point to. */
+  "aap.manifest_url": z.string().url().optional(),
+  // `aap.settlement` (now the settlement extension's) and
+  // `aap.did_placeholder` (never used) are no longer part of the claims.
+  // A certificate that still carries them parses; the members are dropped.
 });
 
 export type IdentityCertificateClaims = z.infer<typeof IdentityCertificateClaimsSchema>;

@@ -1,6 +1,6 @@
 /**
  * Capability manifest — the document an agent publishes to declare
- * what it does, at what price, with what SLA.
+ * what it does and with what SLA, and optionally at what price.
  *
  * Mirrors AAP-spec section 4.
  */
@@ -77,12 +77,15 @@ export const CapabilitySchema = z
     description: z.string().optional(),
     input_schema: JsonSchemaShape,
     output_schema: JsonSchemaShape,
-    pricing: PricingSchema,
+    /** Payment terms. Optional: they belong to settlement, which is not
+     *  part of the AAP core (v0.3 draft §4.2). Absent means no terms. */
+    pricing: PricingSchema.optional(),
     sla: SLASchema.default({}),
     accepts: z.array(z.string()).default([]),
   })
   .superRefine((cap, ctx) => {
-    if (cap.pricing.model !== "free" && cap.accepts.length === 0) {
+    // Only when terms are stated: a price with no way to pay it is incoherent.
+    if (cap.pricing && cap.pricing.model !== "free" && cap.accepts.length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["accepts"],

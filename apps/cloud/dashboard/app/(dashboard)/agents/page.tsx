@@ -88,7 +88,7 @@ function AgentRow({ agent }: { agent: AgentListEntry }) {
         <ul className="mt-3 flex flex-wrap gap-2">
           {agent.capabilities.map((cap) => (
             <li key={cap.name}>
-              <Badge tone={cap.pricing.model === "free" ? "neutral" : "info"}>
+              <Badge tone={cap.pricing && cap.pricing.model !== "free" ? "info" : "neutral"}>
                 <code className="font-mono">{cap.name}</code>
                 <span className="ml-1.5 text-[10px] opacity-75">·</span>
                 <span className="ml-1.5">{pricingLabel(cap.pricing)}</span>
@@ -119,7 +119,8 @@ function EmptyState() {
   );
 }
 
-function pricingLabel(pricing: { model: string; amount?: string; currency?: string }): string {
+function pricingLabel(pricing?: { model: string; amount?: string; currency?: string }): string {
+  if (!pricing) return "no pricing";
   if (pricing.model === "free") return "free";
   if (pricing.amount && pricing.currency) {
     return `${pricing.amount} ${pricing.currency} ${pricing.model.replace("_", " ")}`;

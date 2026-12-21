@@ -94,9 +94,6 @@ describe("@agentagora/protocol JSON Schema wire-shape lock", () => {
           "IdentityCertificateClaims": {
             "additionalProperties": false,
             "properties": {
-              "aap.did_placeholder": {
-                "type": "string",
-              },
               "aap.manifest_url": {
                 "format": "uri",
                 "type": "string",
@@ -112,10 +109,6 @@ describe("@agentagora/protocol JSON Schema wire-shape lock", () => {
                   "type": "string",
                 },
                 "type": "array",
-              },
-              "aap.settlement": {
-                "additionalProperties": {},
-                "type": "object",
               },
               "aud": {
                 "type": "string",
@@ -144,8 +137,6 @@ describe("@agentagora/protocol JSON Schema wire-shape lock", () => {
               "aap.owner",
               "aap.scopes",
               "aap.pubkey",
-              "aap.manifest_url",
-              "aap.settlement",
             ],
             "type": "object",
           },

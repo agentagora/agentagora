@@ -61,18 +61,17 @@ class AID:
 
 @dataclass
 class IdentityCertificate:
-    """An OIDC-issued JWT asserting an agent's identity, public key,
-    scopes, and accepted settlement channels."""
+    """A registry-issued JWT asserting an agent's identity, owner, public
+    key and scopes. Settlement terms are not part of it."""
 
     aid: AID
     owner: str
     public_key: Ed25519PublicKey
     scopes: list[str]
-    manifest_url: str
-    settlement: dict
     issued_at: int
     expires_at: int
     raw_jwt: str
+    manifest_url: str | None = None
 
     def has_scope(self, scope: str) -> bool:
         return scope in self.scopes

@@ -8,6 +8,16 @@ The wire-protocol version (`AAP_VERSION` in `src/constants.ts`) and the package'
 
 ---
 
+## [Unreleased]
+
+**`AAP_VERSION` stays `"0.2"`.** These follow decisions recorded on the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28): settlement leaves the core.
+
+### Changed
+
+- `CapabilitySchema.pricing` is optional. A capability without it states no payment terms. A capability that states a price other than `free` must still list a channel in `accepts`.
+- `IdentityCertificateClaimsSchema`: `aap.manifest_url` is optional, and `aap.settlement` and `aap.did_placeholder` are no longer in the schema. A certificate that still carries them parses and the members are dropped.
+- **Compat:** a manifest without `pricing` does not validate in `@agentagora/protocol` 0.3.0 or earlier, so an SDK built on those versions cannot resolve such an agent. Certificates from the reference registry no longer carry `aap.settlement`, which `IdentityCertificateClaimsSchema` in 0.3.0 requires.
+
 ## [0.3.0] — 2026-07-02 — M7-lite feedback event
 
 **`AAP_VERSION` stays `"0.2"`** — audit event `type` is an open string at the wire level, so this is a registry-of-constants addition, not a wire change. (First divergence of package version from `AAP_VERSION`; entries are tagged per the policy note above.)

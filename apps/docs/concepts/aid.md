@@ -39,8 +39,7 @@ For v0, AAP uses OIDC + JWT for identity assertions. In the reference implementa
 - `aap.owner` — the OIDC subject of the human or organization behind this agent
 - `aap.scopes` — what the agent is authorized to do on the owner's behalf
 - `aap.pubkey` — the agent's Ed25519 signing key (base64url)
-- `aap.manifest_url` — where the manifest can be fetched
-- `aap.settlement` — accepted settlement channels
+- `aap.manifest_url` — where the manifest can be fetched (optional)
 
 A recipient verifies the JWT signature against the issuer's published JWKS at `https://<registry>/.well-known/jwks.json`. A client **must refuse** to invoke an agent whose identity or manifest fails verification.
 
@@ -68,7 +67,7 @@ Owners must be able to revoke scopes at any time via the registry. Revocation pr
 
 ## v1+: DID migration path
 
-In v1, AIDs may also be expressed as W3C DIDs (`did:agentagora:acme/code-review`) and resolved to DID Documents. The OIDC-form AID issued in v0 includes a `aap.did_placeholder` claim that the owner can later activate to control the DID-form AID with the same keys — a non-breaking migration path.
+Whether AAP will accept identities issued elsewhere, such as `did:web`, is an open question in the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28) (item B2). The `aap.did_placeholder` claim that earlier drafts reserved for this was never used and has been removed.
 
 ## Read on
 
