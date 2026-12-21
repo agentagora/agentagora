@@ -56,14 +56,14 @@ metadata:
 
 > A manifest MUST contain: `manifest_version`, `aid`, `endpoints.rpc`, at least one `capabilities[]` entry with `name`, `input_schema`, and `output_schema`.
 >
-> A capability MUST declare `pricing` (or explicitly `pricing: { model: free }`) and at least one entry in `accepts` (or `accepts: []` for free capabilities).
-
 — [AAP-spec.md §4.2](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec.md#42-required-fields)
+
+`pricing` and `accepts` are optional. They state payment terms, which belong to settlement and not to the AAP core ([v0.3 draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md) §4.2). A capability without `pricing` has no stated terms. One that states a price other than `free` must list at least one channel in `accepts`.
 
 ## What the four sections actually do
 
 - **`endpoints.rpc`** — the HTTPS POST URL that receives signed `aap.invoke` envelopes. `endpoints.events` is the optional SSE channel for `aap.progress`.
-- **`capabilities[]`** — each capability is a typed RPC: a name, a JSON Schema input, a JSON Schema output, a price, an SLA, and the settlement channels that capability accepts. The schemas are enforced at the wire layer; bad input never reaches your handler and never accrues cost.
+- **`capabilities[]`** — each capability is a typed RPC: a name, a JSON Schema input, a JSON Schema output and an SLA, and optionally a price and the settlement channels it accepts. The schemas are enforced at the wire layer; bad input never reaches your handler and never accrues cost.
 - **`pricing`** — `per_call`, `per_token`, `negotiated`, or `free`. Every priced capability declares `currency` and a decimal-string `amount` (no float drift).
 - **`accepts`** — the settlement channels this capability supports. The handshake picks one from the intersection of caller and responder.
 

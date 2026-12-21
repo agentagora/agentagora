@@ -97,3 +97,9 @@ class TestManifest:
                 endpoints=Endpoints(rpc="https://example.com/aap/v1/rpc"),
                 capabilities=[],
             )
+
+
+def test_capability_without_pricing_is_valid():
+    cap = Capability(name="ping", input_schema={}, output_schema={})
+    assert cap.pricing is None
+    assert cap.accepts == []

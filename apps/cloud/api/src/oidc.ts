@@ -104,7 +104,6 @@ export class OidcIssuer {
       "aap.scopes": opts.scopes ?? ["agent:publish"],
       "aap.pubkey": opts.publisherPubkey,
       "aap.manifest_url": `${this.issuer}/v1/agents/${encodeURIComponent(aid)}`,
-      "aap.settlement": deriveSettlement(opts.manifest),
     };
     const header = { alg: "EdDSA", typ: "JWT", kid: this.kid };
     const headerSeg = b64uEncode(TEXT_ENCODER.encode(JSON.stringify(header)));
@@ -134,21 +133,6 @@ export class OidcIssuer {
   publicKeyBytes(): Uint8Array {
     return this.publicKey;
   }
-}
-
-/**
- * Build the `aap.settlement` claim from a manifest.
- *
- * v0 contract: union of every capability's accepted settlement
- * channels, with no per-channel metadata. The dashboard / disputes
- * layer can grow this into per-channel routing details later.
- */
-function deriveSettlement(manifest: Manifest): Record<string, unknown> {
-  const accepts = new Set<string>();
-  for (const cap of manifest.capabilities) {
-    for (const a of cap.accepts) accepts.add(a);
-  }
-  return { accepts: [...accepts] };
 }
 
 /** Local copy to avoid pulling _crypto's dynamic ed init twice. */

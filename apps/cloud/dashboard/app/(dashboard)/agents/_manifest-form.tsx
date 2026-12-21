@@ -46,7 +46,8 @@ import { Card, CardBody, CardHeader } from "../../_components/card";
 import { Input } from "../../_components/input";
 import { Field, Label } from "../../_components/label";
 
-type PricingModel = "free" | "per_call";
+/** "none": the capability states no payment terms (no `pricing` member). */
+type PricingModel = "none" | "free" | "per_call";
 
 export type ManifestFormMode = "publish" | "edit";
 
@@ -115,15 +116,19 @@ function fromManifest(m: Manifest): InitialState {
     const fallback = publishDefaults();
     return { ...fallback, aid: m.aid, description: m.description ?? "", rpcUrl: m.endpoints.rpc };
   }
-  const pricingModel: PricingModel = cap.pricing.model === "free" ? "free" : "per_call";
+  const pricingModel: PricingModel = !cap.pricing
+    ? "none"
+    : cap.pricing.model === "free"
+      ? "free"
+      : "per_call";
   return {
     aid: m.aid,
     description: m.description ?? "",
     rpcUrl: m.endpoints.rpc,
     capName: cap.name,
     pricingModel,
-    amount: cap.pricing.amount ?? "0.01",
-    currency: cap.pricing.currency ?? "USD",
+    amount: cap.pricing?.amount ?? "0.01",
+    currency: cap.pricing?.currency ?? "USD",
     accepts: cap.accepts.join(", "),
     multiCapability: m.capabilities.length > 1,
   };
@@ -156,6 +161,7 @@ export function ManifestForm({
   const aidReadOnly = mode === "edit";
 
   function buildManifest(): Record<string, unknown> {
+    // With no terms the field is hidden, so whatever the manifest listed is kept.
     const acceptsList =
       pricingModel === "free"
         ? []
@@ -165,9 +171,11 @@ export function ManifestForm({
             .filter(Boolean);
 
     const pricing =
-      pricingModel === "free"
-        ? { model: "free" as const }
-        : { model: "per_call" as const, amount, currency };
+      pricingModel === "none"
+        ? undefined
+        : pricingModel === "free"
+          ? { model: "free" as const }
+          : { model: "per_call" as const, amount, currency };
 
     return {
       manifest_version: 1,
@@ -179,7 +187,7 @@ export function ManifestForm({
           name: capName,
           input_schema: PASSTHROUGH_INPUT_SCHEMA,
           output_schema: PASSTHROUGH_OUTPUT_SCHEMA,
-          pricing,
+          ...(pricing ? { pricing } : {}),
           accepts: acceptsList,
         },
       ],
@@ -371,6 +379,7 @@ export function ManifestForm({
             onChange={(e) => setPricingModel(e.target.value as PricingModel)}
             className="block w-full rounded-md border border-accent-200 bg-white px-3 py-2 text-sm text-accent-900 shadow-sm transition-colors focus-visible:border-accent-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-800 focus-visible:ring-offset-1"
           >
+            <option value="none">no pricing</option>
             <option value="free">free</option>
             <option value="per_call">per call</option>
           </select>

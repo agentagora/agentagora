@@ -76,10 +76,12 @@ async function main() {
   console.log(`  endpoint: ${bob.endpoint}`);
   console.log(`  pubkey (JWKS-verified cert): ${b64uEncode(bob.pubkey).slice(0, 12)}…`);
   for (const cap of bob.manifest.capabilities) {
-    const price =
-      cap.pricing.model === "free"
+    const p = cap.pricing;
+    const price = !p
+      ? "no pricing"
+      : p.model === "free"
         ? "free"
-        : `${cap.pricing.amount} ${cap.pricing.currency} ${cap.pricing.model}`;
+        : `${p.amount} ${p.currency} ${p.model}`;
     console.log(`  capability: ${cap.name} (${price})`);
   }
 

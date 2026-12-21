@@ -592,8 +592,6 @@ Added:
 | Draft | Reference implementation today |
 |---|---|
 | Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. The agent accepts both, echoes the request's version, and refuses any other with -32009. The code is defined in the SDK and not in `@agentagora/protocol` |
-| `aap.settlement` not in the certificate, `aap.manifest_url` optional (§3.2) | Both issued and both required by the schema |
-| `pricing` optional in the manifest (§4.2) | Required by the schema |
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
 | Core has no escrow events (§7.4) | The client writes `aap.escrow.*` events when a settlement channel is configured |
 | Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
@@ -606,6 +604,7 @@ Added:
 | A record always has a signed manifest (§5.1) | Rows published before the signature was stored are served without one. Without a configured issuer the registry serves a placeholder certificate |
 | Event hash covers `alg`, `key_id`, `value` of the signature only (§7.1) | True in the SDK. The registry's event verification keeps extra members of `signature` |
 | Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
+| `pricing` and `accepts` belong to the settlement extension (§4.2) | Optional, but still defined and validated in `@agentagora/protocol`. The registry filters on `accepts` and the dashboard shows both |
 | Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
 
 ---

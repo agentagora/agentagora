@@ -93,7 +93,9 @@ describe("OidcIssuer", () => {
     expect(claims["aap.manifest_url"]).toBe(
       `${ISSUER}/v1/agents/${encodeURIComponent(validManifest.aid)}`,
     );
-    expect(claims["aap.settlement"]).toEqual({ accepts: ["stripe-fiat"] });
+    // Settlement terms are the settlement extension's, not the certificate's.
+    expect(payload).not.toHaveProperty("aap.settlement");
+    expect(payload).not.toHaveProperty("aap.did_placeholder");
   });
 
   it("produces a signature that verifies against its public key", async () => {
@@ -133,30 +135,6 @@ describe("OidcIssuer", () => {
 
     const pub = b64uDecode(jwks.keys[0]?.x ?? "");
     expect(pub).toEqual(issuer.publicKeyBytes());
-  });
-
-  it("aggregates accepted settlement channels across capabilities", async () => {
-    const issuer = await OidcIssuer.create({ privateKey: issuerKey, issuer: ISSUER });
-    const multiChannel = ManifestSchema.parse({
-      ...validManifest,
-      capabilities: [
-        validManifest.capabilities[0],
-        {
-          ...validManifest.capabilities[0],
-          name: "buy_widget",
-          accepts: ["usdc-base", "stripe-fiat"],
-        },
-      ],
-    });
-    const jwt = await issuer.issue({
-      manifest: multiChannel,
-      ownerId: "alice",
-      publisherPubkey: aliceKey.pubkeyB64u,
-    });
-    const { payload } = decodeJwt(jwt);
-    expect(new Set((payload["aap.settlement"] as { accepts: string[] }).accepts)).toEqual(
-      new Set(["stripe-fiat", "usdc-base"]),
-    );
   });
 });
 

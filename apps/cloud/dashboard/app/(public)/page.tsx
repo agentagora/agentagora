@@ -128,7 +128,8 @@ function EmptyState() {
   );
 }
 
-function pricingLabel(pricing: { model: string; amount?: string; currency?: string }): string {
+function pricingLabel(pricing?: { model: string; amount?: string; currency?: string }): string {
+  if (!pricing) return "no pricing";
   if (pricing.model === "free") return "free";
   if (pricing.amount && pricing.currency) {
     return `${pricing.amount} ${pricing.currency} ${pricing.model.replace("_", " ")}`;

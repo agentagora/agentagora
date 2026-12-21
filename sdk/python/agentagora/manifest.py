@@ -60,7 +60,7 @@ class Capability(BaseModel):
     description: str | None = None
     input_schema: dict[str, Any]
     output_schema: dict[str, Any]
-    pricing: Pricing
+    pricing: Pricing | None = None
     sla: SLA = Field(default_factory=SLA)
     accepts: list[str] = Field(
         default_factory=list,
@@ -69,7 +69,7 @@ class Capability(BaseModel):
 
     @model_validator(mode="after")
     def _validate(self) -> Capability:
-        if self.pricing.model != "free" and not self.accepts:
+        if self.pricing is not None and self.pricing.model != "free" and not self.accepts:
             raise ValueError(
                 f"capability {self.name!r}: paid capabilities must accept at least one settlement channel"
             )
