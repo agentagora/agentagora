@@ -12,14 +12,18 @@ import {
   AAPError,
   AAP_VERSION,
   AgentAgoraClient,
+  CallRefundedError,
   ErrorCodes,
   INVOCATION_FAILED,
   InMemoryNonceTracker,
+  type SettlementChannel,
   type Transport,
   hashEvent,
   hashResult,
+  publicKeyFrom,
   signAuditEvent,
   signEnvelope,
+  verifyAuditEvent,
   verifyEnvelope,
 } from "../src/index.js";
 import { type TwoAgentRig, makeTwoAgentRig } from "./_fixtures.js";
@@ -197,8 +201,56 @@ describe("one record per authenticated request", () => {
   );
 });
 
+describe("signed bytes and received values", () => {
+  // `1e999` parses to Infinity, which JSON.stringify writes as null.
+  it("a null replaced by a non-finite number no longer verifies", async () => {
+    const rig = await makeTwoAgentRig();
+    const pub = await publicKeyFrom(rig.aliceKey);
+    const envelope = await request(rig, { capability: "ping", input: { message: null } });
+    expect(await verifyEnvelope(envelope, pub)).toBe(true);
+    const text = JSON.stringify(envelope).replace('"message":null', '"message":1e999');
+    expect(await verifyEnvelope(JSON.parse(text), pub)).toBe(false);
+
+    const { receipt } = await rig.aliceClient.callRich(rig.bobAgent.aid, "ping", { message: "x" });
+    const event = { ...receipt, previous_event_hash: receipt.previous_event_hash };
+    event.data = { ...event.data, note: null };
+    await signAuditEvent(event, { privateKey: rig.aliceKey, keyId: rig.aliceKeyId });
+    expect(await verifyAuditEvent(event, pub)).toBe(true);
+    const swapped = JSON.parse(JSON.stringify(event).replace('"note":null', '"note":1e999'));
+    expect(await verifyAuditEvent(swapped, pub)).toBe(false);
+  });
+});
+
+describe("handlers that throw odd values", () => {
+  it.each([
+    ["an error whose message is an object", Object.assign(new Error("a"), { message: { a: 1 } })],
+    ["an error without a message", Object.assign(new Error("a"), { message: undefined })],
+    ["an object without a prototype", Object.create(null)],
+  ])("%s ends in a failure record the caller accepts", async (_label, thrown) => {
+    const rig = await makeTwoAgentRig({
+      extraCapabilities: {
+        odd: {
+          input: z.object({}),
+          output: z.object({}),
+          price: { model: "free" },
+          handler: () => {
+            throw thrown;
+          },
+        },
+      },
+    });
+    const conv = await rig.aliceClient.callRich(rig.bobAgent.aid, "odd", {});
+    expect(conv.error?.code).toBe(ErrorCodes.Internal);
+    expect(conv.receipt.type).toBe(INVOCATION_FAILED);
+  });
+});
+
 describe("receipt checks", () => {
-  function clientWith(rig: TwoAgentRig, rewrite: (response: WithReceipt) => Promise<void> | void) {
+  function clientWith(
+    rig: TwoAgentRig,
+    rewrite: (response: WithReceipt) => Promise<void> | void,
+    settlement: SettlementChannel[] = [],
+  ) {
     const tap: Transport = {
       async send(envelope) {
         const response = structuredClone(await rig.transport.send(envelope)) as WithReceipt;
@@ -213,14 +265,13 @@ describe("receipt checks", () => {
       fromAid: rig.aliceAid,
       signingKey: rig.aliceKey,
       signingKeyId: rig.aliceKeyId,
+      settlement,
     });
   }
 
-  it("rejects a failure receipt that names no error code, even when the error has none", async () => {
+  it("rejects a failure receipt that names no error code", async () => {
     const rig = await makeTwoAgentRig();
     const client = clientWith(rig, async (response) => {
-      const error = (response as unknown as { error: Record<string, unknown> }).error;
-      error.code = undefined;
       const receipt = response.aap.receipt as AuditEvent;
       receipt.data = { request_hash: receipt.data.request_hash };
       await signAuditEvent(receipt, { privateKey: rig.bobKey, keyId: rig.bobKeyId });
@@ -244,15 +295,194 @@ describe("receipt checks", () => {
     await expect(call).rejects.toThrow(/receipt rejected/);
   });
 
-  it("accepts a success response that has neither a result nor a receipt", async () => {
+  it.each([
+    ["an unknown version", { version: "0.3" }, -32009, /unsupported AAP version/],
+    ["an empty nonce", { nonce: "" }, -32001, /invalid response envelope aap\.nonce/],
+    ["a loose timestamp", { timestamp: "2026-12-21" }, -32001, /envelope aap\.timestamp/],
+  ])("rejects a response with %s", async (_label, aap, code, message) => {
     const rig = await makeTwoAgentRig();
     const client = clientWith(rig, (response) => {
-      (response as { result?: unknown }).result = undefined;
+      Object.assign(response.aap, aap);
+    });
+    const call = client.callRich(rig.bobAgent.aid, "ping", { message: "hi" });
+    await expect(call).rejects.toMatchObject({ code, message: expect.stringMatching(message) });
+  });
+
+  it.each([
+    ["both a result and an error", { result: { ok: true } }, /both result and error/],
+    ["an error that is null", { error: null }, /invalid response envelope error/],
+    ["an error without a code", { error: { message: "x" } }, /envelope error\.code/],
+  ])("rejects a response with %s", async (_label, body, message) => {
+    const rig = await makeTwoAgentRig();
+    const client = clientWith(rig, (response) => {
+      Object.assign(response, body);
+    });
+    const call = client.callRich(rig.bobAgent.aid, "crash", {});
+    await expect(call).rejects.toThrow(AAPError);
+    await expect(call).rejects.toThrow(message);
+  });
+
+  it("closes its own chain and names the conversation when no valid answer came", async () => {
+    const rig = await makeTwoAgentRig();
+    const client = clientWith(rig, (response) => {
       response.aap.receipt = undefined;
     });
-    const conv = await client.callRich(rig.bobAgent.aid, "ping", { message: "hi" });
-    expect(conv.result).toBeUndefined();
-    expect(conv.receipt).toBeUndefined();
+    const error = await client
+      .callRich(rig.bobAgent.aid, "ping", { message: "hi" })
+      .then(() => undefined)
+      .catch((e: AAPError) => e);
+    expect(error?.unconfirmed).toBe(true);
+    const id = error?.conversationId as string;
+    const last = client.getAuditLog(id)?.events.at(-1) as AuditEvent;
+    expect(last.type).toBe("aap.conversation.archived");
+    const started = rig.bobAgent.getAuditLog(id)?.events[0] as AuditEvent;
+    expect(last.data).toEqual({
+      status: "cancelled",
+      unconfirmed: true,
+      request_hash: started.data.request_hash,
+      error_code: -32001,
+    });
+  });
+
+  it("reports a transport failure as unconfirmed without changing the thrown object", async () => {
+    const rig = await makeTwoAgentRig();
+    const thrown = [new Error("timed out"), Object.freeze(new AAPError(1.5, "odd code"))];
+    for (const original of thrown) {
+      const client = new AgentAgoraClient({
+        token: "test",
+        transport: {
+          async send() {
+            throw original;
+          },
+        },
+        registryResolver: rig.registry,
+        fromAid: rig.aliceAid,
+        signingKey: rig.aliceKey,
+        signingKeyId: rig.aliceKeyId,
+      });
+      const error = await client
+        .call(rig.bobAgent.aid, "ping", { message: "hi" })
+        .then(() => undefined)
+        .catch((e: AAPError) => e);
+      expect(error).toBeInstanceOf(AAPError);
+      expect(error).toMatchObject({ code: -32099, message: original.message, unconfirmed: true });
+      expect(error?.cause).toBe(original);
+      expect("conversationId" in original && original.conversationId).toBeFalsy();
+      const events = client.getAuditLog(error?.conversationId as string)?.events ?? [];
+      expect(events.map((e) => e.type)).toEqual([
+        "aap.conversation.opened",
+        "aap.conversation.archived",
+      ]);
+    }
+  });
+
+  it("names the conversation of a confirmed refusal", async () => {
+    const rig = await makeTwoAgentRig();
+    const error = await rig.aliceClient
+      .call(rig.bobAgent.aid, "crash", {})
+      .then(() => undefined)
+      .catch((e: AAPError) => e);
+    expect(error?.unconfirmed).toBeUndefined();
+    expect(rig.bobAgent.getAuditLog(error?.conversationId as string)).toBeDefined();
+  });
+
+  it("closes the chain when a request cannot be signed", async () => {
+    const rig = await makeTwoAgentRig();
+    const call = rig.aliceClient.callRich(rig.bobAgent.aid, "ping", { message: 0.5 });
+    await expect(call).rejects.toThrow(/float values are not permitted/);
+    expect(rig.bobAgent.listConversations()).toEqual([]);
+  });
+
+  it("does not let the responder claim that a confirmed refusal is unconfirmed", async () => {
+    const rig = await makeTwoAgentRig();
+    const client = clientWith(rig, (response) => {
+      Object.assign((response as unknown as { error: object }).error, {
+        data: { unconfirmed: true },
+      });
+    });
+    await expect(client.call(rig.bobAgent.aid, "crash", {})).rejects.toMatchObject({
+      code: -32099,
+      unconfirmed: undefined,
+    });
+  });
+
+  it("does not present its own versions as the responder's", async () => {
+    const rig = await makeTwoAgentRig();
+    const client = clientWith(rig, (response) => {
+      (response.aap as { version: string }).version = "0.3";
+    });
+    await expect(
+      client.callRich(rig.bobAgent.aid, "ping", { message: "hi" }),
+    ).rejects.toMatchObject({ data: { response_version: "0.3", accepted: ["0.1", "0.2"] } });
+  });
+
+  it.each([
+    ["a missing receipt", "ping", { message: "hi" }, -32001],
+    ["an unconfirmed refusal", "crash", {}, -32099],
+  ])("refunds a paid call once after %s", async (_label, capability, input, code) => {
+    const rig = await makeTwoAgentRig();
+    const seen: string[] = [];
+    const channel: SettlementChannel = {
+      id: "test",
+      escrow: async (args: object) => {
+        seen.push("escrow");
+        return { escrowId: "esc_1", channelId: "test", ...args } as never;
+      },
+      capture: async () => {
+        seen.push("capture");
+        return "cap_1";
+      },
+      refund: async () => {
+        seen.push("refund");
+        return "ref_1";
+      },
+    } as never;
+    const client = clientWith(
+      rig,
+      (response) => {
+        response.aap.receipt = undefined;
+      },
+      [channel],
+    );
+    const error = await client
+      .callRich(rig.bobAgent.aid, capability, input, { pay: { amount: "1.00", currency: "USD" } })
+      .then(() => undefined)
+      .catch((e: CallRefundedError) => e);
+    expect(error).toBeInstanceOf(CallRefundedError);
+    expect(error).toMatchObject({ code, refundTxId: "ref_1", unconfirmed: true });
+    expect(seen).toEqual(["escrow", "refund"]);
+    const log = client.getAuditLog(error?.conversationId as string);
+    expect(log?.events.map((e) => e.type).slice(-2)).toEqual([
+      "aap.escrow.refunded",
+      "aap.conversation.archived",
+    ]);
+  });
+
+  it("does not take a provoked refusal for the outcome of a call that ran", async () => {
+    // Someone on the path delivers the real request, then a damaged copy, and
+    // hands back the signed refusal of the copy.
+    const rig = await makeTwoAgentRig();
+    const onPath: Transport = {
+      async send(envelope) {
+        await rig.transport.send(envelope);
+        const copy = structuredClone(envelope);
+        copy.aap.signature.value = "A".repeat(86);
+        return rig.transport.send(copy);
+      },
+    };
+    const client = new AgentAgoraClient({
+      token: "test",
+      transport: onPath,
+      registryResolver: rig.registry,
+      fromAid: rig.aliceAid,
+      signingKey: rig.aliceKey,
+      signingKeyId: rig.aliceKeyId,
+    });
+    await expect(
+      client.callRich(rig.bobAgent.aid, "ping", { message: "hi" }),
+    ).rejects.toMatchObject({ code: -32001, unconfirmed: true });
+    const [id] = rig.bobAgent.listConversations();
+    expect(types(rig, id as string)).toContain("aap.invocation.completed");
   });
 
   it("an extra member in a signed event's signature does not change its hash", async () => {

@@ -236,6 +236,16 @@ function hasEnvelopeShape(envelope: unknown): envelope is RpcRequestEnvelope {
   );
 }
 
+/** Text for an error message, whatever was thrown. */
+function describeError(e: unknown): string {
+  try {
+    const message: unknown = e instanceof Error ? e.message : e;
+    return typeof message === "string" ? message : `unexpected error: ${String(message)}`;
+  } catch {
+    return "unexpected error";
+  }
+}
+
 function isSupportedVersion(version: string): boolean {
   return (SUPPORTED_AAP_VERSIONS as readonly string[]).includes(version);
 }
@@ -422,11 +432,7 @@ class AgentImpl implements Agent {
     try {
       senderKey = await registry.resolvePublicKey(envelope.aap.from);
     } catch (e) {
-      return await this.errorResponse(
-        envelope,
-        ErrorCodes.Unauthorized,
-        e instanceof Error ? e.message : "unable to resolve sender public key",
-      );
+      return await this.errorResponse(envelope, ErrorCodes.Unauthorized, describeError(e));
     }
     const valid = await verifyEnvelope(envelope, senderKey);
     if (!valid) {
@@ -508,7 +514,7 @@ class AgentImpl implements Agent {
         // client error, not a server crash.
         return await fail(
           ErrorCodes.InputInvalid,
-          `mandates could not be canonicalized: ${e instanceof Error ? e.message : String(e)}`,
+          `mandates could not be canonicalized: ${describeError(e)}`,
         );
       }
     }
@@ -534,7 +540,7 @@ class AgentImpl implements Agent {
     try {
       raw = await Promise.resolve(cap.handler(inputResult.data));
     } catch (e) {
-      return await fail(ErrorCodes.Internal, e instanceof Error ? e.message : String(e));
+      return await fail(ErrorCodes.Internal, describeError(e));
     }
 
     // 6. Validate output.
@@ -556,7 +562,7 @@ class AgentImpl implements Agent {
     } catch (e) {
       return await fail(
         ErrorCodes.Internal,
-        `handler output cannot be carried in a signed envelope: ${e instanceof Error ? e.message : String(e)}`,
+        `handler output cannot be carried in a signed envelope: ${describeError(e)}`,
       );
     }
 

@@ -12,7 +12,7 @@ import type {
   Signature,
 } from "@agentagora/protocol";
 import * as ed from "@noble/ed25519";
-import { canonicalizeForSigning } from "./canonical.js";
+import { canonicalizeForSigning, rejectFloats } from "./canonical.js";
 
 // @noble/ed25519 v2 requires a synchronous SHA-512 implementation.
 // We import it lazily so this file remains tree-shakeable for users
@@ -131,6 +131,9 @@ export async function verifyEnvelope(
     const sig = envelope.aap.signature;
     if (!SIGNATURE_VALUE.test(sig.value)) return false;
     const sigBytes = b64uDecode(sig.value);
+    // On the original: cloning turns a non-finite number (`1e999` parses to
+    // Infinity) into null, so it would pass for a null that was signed.
+    rejectFloats(envelope);
     const cloned = JSON.parse(JSON.stringify(envelope)) as typeof envelope;
     cloned.aap.signature = { alg: sig.alg, key_id: sig.key_id, value: "" };
     // Inside the try: an envelope that cannot be canonicalized (it carries
@@ -173,6 +176,7 @@ export async function verifyAuditEvent(event: AuditEvent, publicKey: Uint8Array)
   try {
     if (!SIGNATURE_VALUE.test(event.signature.value)) return false;
     const sigBytes = b64uDecode(event.signature.value);
+    rejectFloats(event); // on the original, as in verifyEnvelope
     const cloned = JSON.parse(JSON.stringify(event)) as AuditEvent;
     cloned.signature = {
       alg: cloned.signature.alg,

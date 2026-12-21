@@ -34,9 +34,9 @@ conversation and when.
 |---|---|---|
 | `aap.invocation.started` | Responder | `request_hash` |
 | `aap.invocation.completed` | Responder | `request_hash`, `result_hash` |
-| `aap.acknowledged` | Initiator | `request_hash`, `result_hash`, and `receipt_hash` when a receipt was returned |
+| `aap.acknowledged` | Initiator | `request_hash`, `result_hash`, `receipt_hash` |
 | `aap.invocation.failed` | Responder | `request_hash`, `error_code` |
-| `aap.conversation.archived`, after a failed call | Initiator | `request_hash`, and `receipt_hash` when a receipt was returned |
+| `aap.conversation.archived`, after a failure with a receipt | Initiator | `request_hash`, `receipt_hash` |
 
 The responder's completed event, from the test vectors:
 
@@ -104,8 +104,8 @@ inside the signed block of the success response:
 }
 ```
 
-The initiator accepts a receipt only if all of these hold, and otherwise
-treats the whole response as invalid:
+The initiator accepts a response only if it carries a receipt and all of these
+hold, and otherwise treats the whole response as invalid:
 
 1. `type` is `aap.invocation.completed`.
 2. `actor_aid` is the responder it called.
@@ -157,7 +157,7 @@ internal detail.
 The failure record is returned as `aap.receipt` in the error response and
 checked like a success receipt, with `error_code` equal to the response's
 `error.code` in place of the `result_hash` check. A receipt that states no
-outcome is rejected, also when the error response itself carries no code.
+outcome is rejected, and so is an error response without a code.
 
 A request that fails authentication (wrong addressee, stale timestamp,
 replayed nonce, bad signature) leaves no record. Otherwise anyone could write
@@ -165,11 +165,23 @@ to a responder's log by sending it garbage. The nonce is checked after the
 signature, so such a request does not add to the responder's nonce store
 either, and cannot use up a nonce the real sender is about to send.
 
+An error response without a receipt comes from a responder that could not
+authenticate the request, or from one that issues no receipts. The SDK throws
+it with the responder's error code and does not return it as the outcome of the
+call. The reason is given under "What this does not prove".
+
+Whenever a request was sent and no valid answer came back, the call may have
+run. The thrown `AAPError` then has `unconfirmed` set to `true` and carries the
+`conversationId`. The initiator closes its own chain with an
+`aap.conversation.archived` event that holds `unconfirmed`, `request_hash` and
+`error_code`. It has no `receipt_hash`. A timeout or another transport failure
+is reported the same way, with code -32099 and the original error as `cause`.
+
 `aap.receipt` and the `aap.invocation.failed` event type are not part of AAP
-v0.2.1. A response without a receipt is accepted, and a
-peer that does not know the field ignores it, because the signature is
-checked over the envelope as received. The reference SDK sends it on every
-response to an authenticated request. The spec text belongs to the v0.3 diff.
+v0.2.1. An initiator that does not know the field ignores it, because the
+signature is checked over the envelope as received. The other way round does
+not work: this SDK rejects a result from a responder that sends no receipt.
+The spec text is in the [v0.3 draft](AAP-spec-v0.3-draft.md), §7.5.
 
 ## What this does not prove
 

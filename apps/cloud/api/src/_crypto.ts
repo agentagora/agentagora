@@ -93,6 +93,8 @@ export async function verifyAuditEvent(event: AuditEvent, publicKey: Uint8Array)
   cloned.signature = { ...cloned.signature, value: "" };
   let bytes: Uint8Array;
   try {
+    // On the original: cloning turns a non-finite number into null.
+    rejectFloats(event);
     bytes = canonicalizeJsonBytes(cloned);
   } catch {
     return false;

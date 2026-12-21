@@ -17,6 +17,13 @@ export const VERSION_UNSUPPORTED = -32009;
 export class AAPError extends Error {
   readonly code: number;
   readonly data: Record<string, unknown> | undefined;
+  /** The conversation the failed call belongs to. Set by the client. */
+  conversationId?: string;
+  /**
+   * True when a request was sent and no valid answer came back, so the call
+   * may have run. Set by the client and never taken from the response.
+   */
+  unconfirmed?: boolean;
 
   constructor(code: number, message: string, data?: Record<string, unknown>) {
     super(message || `aap error ${code}`);

@@ -319,7 +319,7 @@ HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`.
 
 **Response.** A JSON-RPC response with an `aap` member of the same shape, `from` and `to` swapped, signed the same way by the responder. It carries the receipt as `aap.receipt` (§7.5). An initiator MUST check that the response's `id`, `conversation_id`, `from` and `to` match the request, and MUST verify the response signature and the receipt, before it uses the result. Freshness and nonce rules apply to requests only. A response is bound to its request by these checks and by the receipt.
 
-**Errors.** JSON-RPC error objects with these codes:
+**Errors.** JSON-RPC error objects. `message` is a string and `data`, when present, is an object. These codes are defined:
 
 | Code | Name | Meaning |
 |---|---|---|
@@ -334,7 +334,7 @@ HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`.
 
 Codes -32005 and -32006 are reserved for the settlement extension.
 
-An error response to a request that was not authenticated is signed by the responder but carries no receipt. An initiator SHOULD read such a response as "no answer" (§7.7).
+An error with code -32009 lists the versions the responder implements in `data.supported`. An error response to a request that was not authenticated is signed by the responder but carries no receipt. An initiator SHOULD read such a response as "no answer" (§7.7).
 
 ### 6.3 A2A binding (experimental)
 
@@ -404,13 +404,13 @@ A chain shows that the stored events were not edited or reordered and that none 
 | `aap.invocation.completed` | Responder | `capability`, `request_hash`, `result_hash` |
 | `aap.invocation.failed` | Responder | `capability`, `request_hash`, `error_code` |
 | `aap.acknowledged` | Initiator | `responder`, `request_hash`, `result_hash`, `receipt_hash` |
-| `aap.conversation.archived` | Initiator | `status`. After a failed call also `request_hash`, `receipt_hash` |
+| `aap.conversation.archived` | Initiator | `status`. After a failure with a receipt also `request_hash`, `receipt_hash`. When no valid answer came back, `unconfirmed`: `true`, `request_hash`, `error_code` |
 
 A responder MUST write `aap.invocation.completed` or `aap.invocation.failed`, and never both, for every authenticated request. It writes `failed` when it refuses the request (unknown capability, invalid input) or when the handler fails. A responder MUST check that a result can be sent before it records completion. If the result cannot be carried, the call failed.
 
 `error_code` is the numeric code from the error response, in clear. The responder's failure record MUST NOT contain the error message or details, which can carry internal detail. `capability` is omitted from a failure record when the request did not name one as a string.
 
-The initiator writes `aap.conversation.archived` as the last event of every call, after `aap.acknowledged` on success.
+The initiator writes `aap.conversation.archived` as the last event of every call, after `aap.acknowledged` on success. `unconfirmed` means the call may have run and the initiator holds no receipt for it.
 
 `receipt_hash` is the event hash of the receipt the initiator accepted.
 
@@ -592,7 +592,6 @@ Added:
 | Draft | Reference implementation today |
 |---|---|
 | Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. The agent accepts both, echoes the request's version, and refuses any other with -32009. The code is defined in the SDK and not in `@agentagora/protocol` |
-| A response without a valid receipt is rejected (§7.5) | A response with no receipt is accepted |
 | `aap.settlement` not in the certificate, `aap.manifest_url` optional (§3.2) | Both issued and both required by the schema |
 | `pricing` optional in the manifest (§4.2) | Required by the schema |
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
@@ -602,8 +601,6 @@ Added:
 | `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
 | Certificate issuer and expiry always checked, keys fetched from `<iss>` (§3.2) | The resolver has switches that turn both checks off, and fetches the key set from its configured base URL |
 | No reserved registry label, record fetched from the registry that issued the AID (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The resolver queries its one base URL whatever the label |
-| Envelopes match the formats of §6.1 and §6.2 | Checked for requests. The initiator does not check a response against the envelope format |
-| A refusal without a receipt is read as no answer (§6.2) | The client treats it as an ordinary error |
 | Initiator records hold no error text (§7.4, §8) | `aap.conversation.archived` after a failure stores the whole error object |
 | `aap.feedback.recorded` and AP2 mandates are outside the core (§7.4, §12) | The client can write feedback events. The agent validates `params.mandates` and both sides record mandate hashes |
 | A record always has a signed manifest (§5.1) | Rows published before the signature was stored are served without one. Without a configured issuer the registry serves a placeholder certificate |

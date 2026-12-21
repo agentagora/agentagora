@@ -13,7 +13,7 @@ No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds 
 ### Added (before the first npm publish, 2026-12-16)
 
 - **Invocation records.** The responder's `aap.invocation.started` and `aap.invocation.completed` events and the initiator's `aap.acknowledged` event now carry `request_hash` (digest of the signed request envelope); the last two also carry `result_hash` (digest of the result value). A chain now states what was asked and what came back, and the two parties' chains can be compared. New exports `hashEnvelope` and `hashResult`. Design and limits in `docs/invocation-records.md`; test vectors in `tests/vectors/invocation-record.json`.
-- **Receipt in the response.** A responder returns its signed `aap.invocation.completed` event as `aap.receipt` in the success response. The initiator checks it against the request it sent and the result it received (type, issuer, conversation, both digests, signature), rejects the response if any check fails, exposes it as `ConversationSnapshot.receipt` and records `receipt_hash` in `aap.acknowledged`. A response without a receipt is still accepted. The field is not in AAP v0.2.1; older peers ignore it.
+- **Receipt in the response.** A responder returns its signed `aap.invocation.completed` event as `aap.receipt` in the success response. The initiator checks it against the request it sent and the result it received (type, issuer, conversation, both digests, signature), rejects the response if any check fails, exposes it as `ConversationSnapshot.receipt` and records `receipt_hash` in `aap.acknowledged`. The field is not in AAP v0.2.1. (A response without a receipt was accepted at first; see "Receipt required" below.)
 - **Failure records.** An authenticated request that is refused or whose handler fails now ends in a signed `aap.invocation.failed` event carrying `request_hash` and `error_code`, returned as the receipt in the error response and checked by the initiator. Previously a failed call left a dangling `aap.invocation.started` or nothing. A request that fails authentication still leaves no record. New export `INVOCATION_FAILED`. The event type is not in AAP v0.2.1.
 
 ### Fixed (audit of the invocation records, 2026-12-21)
@@ -27,6 +27,20 @@ No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds 
 - The initiator accepted a failure receipt with no `error_code` when the error response had no `code`.
 - `hashEvent` covered members of `signature` that the signature itself does not cover, so a member added after signing changed an event's hash while it still verified. It now hashes exactly the signed bytes. Hashes of events with the standard three-member signature are unchanged.
 - `verifyEnvelope` returns false for an envelope that cannot be canonicalized instead of throwing, and `handle()` / `fetchHandler()` refuse a body without an `aap` block (HTTP 400).
+
+### Changed (receipt required, 2026-12-21)
+
+- **The initiator rejects a result without a receipt.** `call` and `callRich` throw `-32001`, and a paid call is refunded. A responder that predates receipts can no longer be called. `ConversationSnapshot.receipt` is now always set.
+- **A refusal without a receipt is thrown by `callRich`**, not returned as a snapshot with `error`. It keeps the responder's code. A responder sends one when it could not authenticate the request, and someone on the path can provoke one with a damaged copy while the real call runs, so it is not an outcome. Refusals of authenticated requests carry a receipt and are still returned in `snapshot.error`.
+- **The initiator checks responses against the envelope schema**, after the signature. A response in an unsupported version throws `VersionUnsupportedError`; one with both `result` and `error`, or with malformed fields, throws `-32001`. A receipt must be a well-formed audit event.
+- **`AAPError.unconfirmed` and `AAPError.conversationId`** tell the caller what happened to a failed call. `conversationId` is set on every `AAPError` from a call that got as far as opening a conversation and funding any escrow. `unconfirmed` is set when a request was sent and no valid answer came back, so the call may have run. Both are also set on `CallRefundedError` and its `cause`.
+- **Transport and resolver failures after sending are now `AAPError`s** (code `-32099`, same message, the original error as `cause`), so a timeout carries the two fields as well. They were passed through as they were.
+- The client closes its chain with an `aap.conversation.archived` event when a call throws; before, the chain just stopped.
+- A handler that throws an error whose `message` is not a string, or a value that cannot be turned into one, now ends in a normal failure record and response.
+
+### Security (non-finite numbers, 2026-12-21)
+
+- `verifyEnvelope` and `verifyAuditEvent` refuse a message holding a non-finite number. `1e999` in JSON parses to `Infinity`, which was treated as `null` when checking the signature, so someone on the path could replace a signed `null` with it and the signature still verified. The registry had the same gap when it verified events.
 
 ### Security (inbound envelope checks, 2026-12-21)
 
