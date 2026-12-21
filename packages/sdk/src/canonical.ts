@@ -36,7 +36,9 @@ export function canonicalizeJson(value: unknown): Uint8Array {
   return new TextEncoder().encode(text);
 }
 
-function rejectFloats(value: unknown, path: string[] = []): void {
+// One shared path array, joined only when throwing: copying it per element
+// would make the cost depth x size on input nobody has authenticated yet.
+function rejectFloats(value: unknown, path: (string | number)[] = []): void {
   if (value === null || value === undefined) return;
   const t = typeof value;
   if (t === "number") {
@@ -50,12 +52,18 @@ function rejectFloats(value: unknown, path: string[] = []): void {
   }
   if (t === "string" || t === "boolean") return;
   if (Array.isArray(value)) {
-    value.forEach((item, i) => rejectFloats(item, [...path, String(i)]));
+    for (let i = 0; i < value.length; i++) {
+      path.push(i);
+      rejectFloats(value[i], path);
+      path.pop();
+    }
     return;
   }
   if (t === "object") {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      rejectFloats(v, [...path, k]);
+      path.push(k);
+      rejectFloats(v, path);
+      path.pop();
     }
     return;
   }

@@ -24,6 +24,7 @@
  */
 
 import {
+  AidSchema,
   type AuditEvent,
   AuditEventTypes,
   ErrorCodes,
@@ -33,15 +34,17 @@ import {
   type Privacy,
   type RpcErrorResponseEnvelope,
   type RpcRequestEnvelope,
+  RpcRequestEnvelopeSchema,
   type RpcResponseEnvelope,
   type RpcSuccessResponseEnvelope,
+  SUPPORTED_AAP_VERSIONS,
 } from "@agentagora/protocol";
 import type { z } from "zod";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
 import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
 import { canonicalizeForSigning } from "./canonical.js";
-import { AAPError } from "./errors.js";
+import { AAPError, VERSION_UNSUPPORTED } from "./errors.js";
 import type { RegistryResolver } from "./registry.js";
 import { signEnvelope, verifyEnvelope } from "./signing.js";
 import type { MockTransport, Transport } from "./transport.js";
@@ -233,6 +236,10 @@ function hasEnvelopeShape(envelope: unknown): envelope is RpcRequestEnvelope {
   );
 }
 
+function isSupportedVersion(version: string): boolean {
+  return (SUPPORTED_AAP_VERSIONS as readonly string[]).includes(version);
+}
+
 class AgentImpl implements Agent {
   readonly name: string;
   readonly aid: string;
@@ -246,6 +253,12 @@ class AgentImpl implements Agent {
     this.options = options;
     const registry = options.registry ?? "agentagora";
     this.aid = `aid:${registry}:${options.namespace}/${options.name}`;
+    // An AID outside the grammar would have every request to it refused.
+    if (!AidSchema.safeParse(this.aid).success) {
+      throw new Error(
+        `createAgent: ${JSON.stringify(this.aid)} is not a valid AID; expected aid:<registry>:<namespace>/<name>`,
+      );
+    }
   }
 
   getAuditLog(conversationId: string): AuditLog | undefined {
@@ -356,7 +369,30 @@ class AgentImpl implements Agent {
       );
     }
 
-    // 0a. Timestamp window enforcement (spec §11.1).
+    // 0a. Version. An envelope in a version this SDK does not implement may
+    //     give the same fields another meaning, so it is refused rather than
+    //     processed as if it were compatible.
+    if (!isSupportedVersion(envelope.aap.version)) {
+      return await this.errorResponse(envelope, VERSION_UNSUPPORTED, "unsupported AAP version", {
+        supported: [...SUPPORTED_AAP_VERSIONS],
+      });
+    }
+
+    // 0b. Envelope format: timestamp and AID syntax, non-empty nonce and
+    //     conversation id, JSON-RPC id, signature algorithm. Only the verdict
+    //     is used. The signature and the request digest cover the envelope as
+    //     it was sent, not the parsed copy.
+    const format = RpcRequestEnvelopeSchema.safeParse(envelope);
+    if (!format.success) {
+      const issue = format.error.issues[0];
+      return await this.errorResponse(
+        envelope,
+        ErrorCodes.Unauthorized,
+        `invalid envelope ${issue?.path.join(".")}: ${issue?.message}`,
+      );
+    }
+
+    // 0c. Timestamp window enforcement (spec §11.1).
     const nowMs = Date.now();
     const tsMs = Date.parse(envelope.aap.timestamp);
     if (Number.isNaN(tsMs)) {
@@ -586,11 +622,15 @@ class AgentImpl implements Agent {
     }
     const response: RpcErrorResponseEnvelope & { aap: { receipt?: AuditEvent } } = {
       jsonrpc: "2.0",
-      id: request.id,
+      // JSON-RPC: null when the request's own id is not a usable one.
+      id: typeof request.id === "string" || Number.isInteger(request.id) ? request.id : null,
       error: detail ? { code, message, data: detail } : { code, message },
       aap: {
-        // Echo the requester's wire version (v0.1 peers reject "0.2").
-        version: request.aap.version,
+        // Echo the requester's wire version (v0.1 peers reject "0.2"), but
+        // never claim one this SDK does not implement.
+        version: isSupportedVersion(request.aap.version)
+          ? request.aap.version
+          : SUPPORTED_AAP_VERSIONS[0],
         conversation_id: request.aap.conversation_id,
         timestamp: makeTimestamp(),
         nonce: makeId(),

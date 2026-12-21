@@ -44,6 +44,8 @@ export {
   ManifestMismatchError,
   PaymentRequiredError,
   RateLimitedError,
+  VERSION_UNSUPPORTED,
+  VersionUnsupportedError,
   ScopeDeniedError,
   SLABreachError,
   UnauthorizedError,

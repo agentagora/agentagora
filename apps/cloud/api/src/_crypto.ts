@@ -57,16 +57,19 @@ export function isUsableEd25519Key(publicKey: Uint8Array): boolean {
 
 /**
  * Verify `signature` over `bytes` using the given Ed25519 public key.
- * Returns false on any malformed input rather than throwing — the
- * caller turns that into an HTTP 401.
+ * Returns false on any malformed input, and for a small-order key or R, rather
+ * than throwing — the caller turns that into an HTTP 401.
  */
 export async function verifyEd25519(
   signature: Uint8Array,
   bytes: Uint8Array,
   publicKey: Uint8Array,
 ): Promise<boolean> {
-  if (publicKey.length !== 32 || signature.length !== 64) return false;
+  if (signature.length !== 64 || !isUsableEd25519Key(publicKey)) return false;
   try {
+    // A small-order R lets the key's holder make one signature that verifies
+    // for every message. Lenient decoding also catches odd encodings of it.
+    if (ed.ExtendedPoint.fromHex(signature.slice(0, 32), true).isSmallOrder()) return false;
     return await ed.verifyAsync(signature, bytes, publicKey);
   } catch {
     return false;
@@ -112,7 +115,9 @@ export function hashAuditEvent(event: AuditEvent): string {
   return `sha256:${hex}`;
 }
 
-function rejectFloats(value: unknown, path: string[] = []): void {
+// One shared path array, joined only when throwing: copying it per element
+// would make the cost depth x size on input nobody has authenticated yet.
+function rejectFloats(value: unknown, path: (string | number)[] = []): void {
   if (value === null || value === undefined) return;
   const t = typeof value;
   if (t === "number") {
@@ -126,12 +131,18 @@ function rejectFloats(value: unknown, path: string[] = []): void {
   }
   if (t === "string" || t === "boolean") return;
   if (Array.isArray(value)) {
-    value.forEach((item, i) => rejectFloats(item, [...path, String(i)]));
+    for (let i = 0; i < value.length; i++) {
+      path.push(i);
+      rejectFloats(value[i], path);
+      path.pop();
+    }
     return;
   }
   if (t === "object") {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      rejectFloats(v, [...path, k]);
+      path.push(k);
+      rejectFloats(v, path);
+      path.pop();
     }
   }
 }

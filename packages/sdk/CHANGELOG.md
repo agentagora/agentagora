@@ -28,6 +28,16 @@ No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds 
 - `hashEvent` covered members of `signature` that the signature itself does not cover, so a member added after signing changed an event's hash while it still verified. It now hashes exactly the signed bytes. Hashes of events with the standard three-member signature are unchanged.
 - `verifyEnvelope` returns false for an envelope that cannot be canonicalized instead of throwing, and `handle()` / `fetchHandler()` refuse a body without an `aap` block (HTTP 400).
 
+### Security (inbound envelope checks, 2026-12-21)
+
+- The responder refuses a request whose `aap.version` it does not implement, with the new code `-32009` and the supported versions in `data.supported`. Previously any string was accepted and the request was processed. New exports `VERSION_UNSUPPORTED` and `VersionUnsupportedError`. The code is not in AAP v0.2.1.
+- The responder checks a request against the envelope schema before authenticating it. An empty nonce or conversation id, a timestamp that is not `YYYY-MM-DDTHH:mm:ss.sssZ`, a malformed AID, a signature `alg` other than `EdDSA` or an invalid JSON-RPC `id` is refused with a signed `-32001` and leaves no record. **Callers that send timestamps without milliseconds or with a UTC offset are now refused**, as the envelope schema has always required.
+- `createAgent` throws, and `AgentAgoraClient.call` throws before funding any escrow, when an AID is outside the AID grammar (for example a dot in the namespace or name, or a port in the registry label). Such agents could be called before through `InMemoryRegistry` or a custom resolver; the envelope check above would now refuse every request to or from them.
+- `verifyEnvelope` and `verifyAuditEvent` return false for a small-order public key, under which one fixed signature verifies for any message. This covers keys from every resolver; previously only `HttpRegistry` checked. `HttpRegistry` also refuses such a key in the registry's JWKS. The registry applies the same check when it verifies events.
+- All signature checks refuse a signature whose R is a small-order point. With one, the holder of an ordinary key could produce a single signature that verified for every message, and so a receipt or audit event bound to no content. Nobody else could forge with it.
+- `verifyEnvelope` and `verifyAuditEvent` return false on malformed input instead of throwing. `signature.value` must be 64 bytes in base64url (padding allowed); standard base64 and embedded whitespace are no longer accepted. Public keys must be `Uint8Array`, as typed; a hex string no longer works.
+- Checking an envelope for non-integer numbers took time proportional to nesting depth times size, before the signature was known to be good. It is now linear, and a value that cannot be a signature is refused first.
+
 ### Security (added before the first npm publish, 2026-12-14)
 
 - Responder refuses a request whose `aap.to` is not its own AID. Previously a validly signed request addressed to one agent could be re-delivered to another agent exposing the same capability, which would execute it.

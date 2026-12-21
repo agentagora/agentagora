@@ -479,6 +479,36 @@ describe("HttpRegistry hardening", () => {
     await expect(reg.resolveAgent(BOB_AID)).rejects.toThrow(/not a usable Ed25519 key/);
   });
 
+  it("refuses a small-order key in the registry's JWKS", async () => {
+    // Under the identity point, (R = identity, S = 0) signs any certificate,
+    // so without the check anybody could issue one in the registry's name.
+    const identity = new Uint8Array(32);
+    identity[0] = 1;
+    const anySig = new Uint8Array(64);
+    anySig[0] = 1;
+    const genuine = await mintIdentityJwt({
+      registryKey: generatePrivateKey(),
+      kid: "k-test",
+      sub: BOB_AID,
+      agentPubkeyB64u: b64uEncode(await publicKeyFrom(generatePrivateKey())),
+    });
+    const signingInput = genuine.split(".").slice(0, 2).join(".");
+    expect(await ed.verifyAsync(anySig, new TextEncoder().encode(signingInput), identity)).toBe(
+      true,
+    );
+    const f = (async (input: RequestInfo | URL) =>
+      String(input).endsWith("/.well-known/jwks.json")
+        ? Response.json({
+            keys: [{ kty: "OKP", crv: "Ed25519", kid: "k-test", x: b64uEncode(identity) }],
+          })
+        : Response.json({
+            aid: BOB_AID,
+            identity_jwt: `${signingInput}.${b64uEncode(anySig)}`,
+          })) as typeof fetch;
+    const reg = new HttpRegistry({ baseUrl: "http://registry.test", fetch: f });
+    await expect(reg.resolveAgent(BOB_AID)).rejects.toThrow(/JWKS key k-test is not a usable/);
+  });
+
   it("does not serve a cached resolution past the certificate's expiry", async () => {
     const { fakeFetch, calls } = await makeFakeRegistry({
       claims: { exp: Math.floor(Date.now() / 1000) + 1 },
