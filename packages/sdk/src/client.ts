@@ -24,7 +24,14 @@ import {
 } from "@agentagora/protocol";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
-import { AuditLog, hashEnvelope, hashEvent, hashResult, mandateHashes } from "./audit.js";
+import {
+  AuditLog,
+  INVOCATION_FAILED,
+  hashEnvelope,
+  hashEvent,
+  hashResult,
+  mandateHashes,
+} from "./audit.js";
 import { HttpRegistry, type ResolvedAgent } from "./cloud.js";
 import type { ConversationSnapshot } from "./conversation.js";
 import { AAPError, CallRefundedError } from "./errors.js";
@@ -359,6 +366,23 @@ export class AgentAgoraClient {
         const wireErr = (response as RpcErrorResponseEnvelope).error;
         snapshotError = wireErr;
         status = ConversationStatuses.Cancelled;
+        // A responder that authenticated the request returns a signed
+        // failure record. Same rule as on success: optional, but if present
+        // it must be about this request and this error.
+        receipt = (response.aap as { receipt?: AuditEvent }).receipt;
+        if (receipt !== undefined) {
+          const problem = await checkReceipt(receipt, {
+            type: INVOCATION_FAILED,
+            responderAid: aid,
+            responderKey,
+            conversationId,
+            requestHash,
+            outcome: ["error_code", wireErr.code],
+          });
+          if (problem) {
+            throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
+          }
+        }
       } else {
         result = (response as RpcSuccessResponseEnvelope).result;
         status = ConversationStatuses.Archived;
@@ -369,11 +393,12 @@ export class AgentAgoraClient {
         receipt = (response.aap as { receipt?: AuditEvent }).receipt;
         if (receipt !== undefined) {
           const problem = await checkReceipt(receipt, {
+            type: AuditEventTypes.InvocationCompleted,
             responderAid: aid,
             responderKey,
             conversationId,
             requestHash,
-            resultHash,
+            outcome: ["result_hash", resultHash],
           });
           if (problem) {
             throw new AAPError(ErrorCodes.Unauthorized, `receipt rejected: ${problem}`);
@@ -435,7 +460,15 @@ export class AgentAgoraClient {
         actorAid: fromAid,
         privateKey: signingKey,
         keyId: signingKeyId,
-        data: snapshotError ? { status, error: snapshotError } : { status },
+        data: snapshotError
+          ? {
+              status,
+              error: snapshotError,
+              // What was refused, and the responder's record of refusing it.
+              request_hash: requestHash,
+              ...(receipt ? { receipt_hash: hashEvent(receipt) } : {}),
+            }
+          : { status },
       });
 
       return {
@@ -670,28 +703,29 @@ function refundContextToSnapshot(ctx: RefundContext): {
 /**
  * Check a receipt returned in a response. Returns a description of the
  * first problem, or undefined when the receipt is the responder's signed
- * `aap.invocation.completed` event for this request and this result.
+ * record of the expected type for this request and this outcome.
  */
 async function checkReceipt(
   receipt: AuditEvent,
   expected: {
+    type: string;
     responderAid: string;
     responderKey: Uint8Array;
     conversationId: string;
     requestHash: string;
-    resultHash: string;
+    /** The `data` field that states the outcome, and the value it must have. */
+    outcome: [field: "result_hash" | "error_code", value: string | number];
   },
 ): Promise<string | undefined> {
   if (receipt === null || typeof receipt !== "object" || typeof receipt.data !== "object") {
     return "not an audit event";
   }
-  if (receipt.type !== AuditEventTypes.InvocationCompleted) {
-    return `type is ${String(receipt.type)}`;
-  }
+  if (receipt.type !== expected.type) return `type is ${String(receipt.type)}`;
   if (receipt.actor_aid !== expected.responderAid) return "not issued by the responder";
   if (receipt.conversation_id !== expected.conversationId) return "for another conversation";
   if (receipt.data?.request_hash !== expected.requestHash) return "request_hash does not match";
-  if (receipt.data?.result_hash !== expected.resultHash) return "result_hash does not match";
+  const [field, value] = expected.outcome;
+  if (receipt.data?.[field] !== value) return `${field} does not match`;
   let signed = false;
   try {
     signed = await verifyAuditEvent(receipt, expected.responderKey);

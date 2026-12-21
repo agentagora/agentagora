@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   AAPError,
   AgentAgoraClient,
+  INVOCATION_FAILED,
   type Transport,
   b64uDecode,
   b64uEncode,
@@ -135,6 +136,7 @@ type WithReceipt = RpcResponseEnvelope & { aap: { receipt?: AuditEvent } };
 /** Alice's client over a transport that lets the test rewrite Bob's response. */
 async function callWithRewrittenResponse(
   rewrite: (response: WithReceipt, rig: Awaited<ReturnType<typeof makeTwoAgentRig>>) => void,
+  capability: "ping" | "crash" = "ping",
 ) {
   const rig = await makeTwoAgentRig();
   const tap: Transport = {
@@ -153,7 +155,8 @@ async function callWithRewrittenResponse(
     signingKey: rig.aliceKey,
     signingKeyId: rig.aliceKeyId,
   });
-  return { rig, call: () => client.callRich(rig.bobAgent.aid, "ping", { message: "hello" }) };
+  const input = capability === "ping" ? { message: "hello" } : {};
+  return { rig, call: () => client.callRich(rig.bobAgent.aid, capability, input) };
 }
 
 describe("receipt returned in the response", () => {
@@ -216,6 +219,71 @@ describe("receipt returned in the response", () => {
       );
     });
     await expect(call()).rejects.toThrow(/receipt rejected: type is aap.invocation.started/);
+  });
+});
+
+describe("failed calls", () => {
+  it("a handler that throws leaves a signed failure record on both sides", async () => {
+    const rig = await makeTwoAgentRig();
+    const conv = await rig.aliceClient.callRich(rig.bobAgent.aid, "crash", {});
+    expect(conv.error?.code).toBe(-32099);
+
+    const bobLog = rig.bobAgent.getAuditLog(conv.id);
+    if (!bobLog) throw new Error("responder has no log");
+    expect(bobLog.events.map((e) => e.type)).toEqual([
+      "aap.invocation.started",
+      "aap.invocation.failed",
+    ]);
+    const started = eventOfType(bobLog.events, "aap.invocation.started");
+    const failed = eventOfType(bobLog.events, INVOCATION_FAILED);
+    expect(failed.data).toEqual({
+      capability: "crash",
+      request_hash: started.data.request_hash,
+      error_code: -32099,
+    });
+    expect(bobLog.verifyChain()).toBe(true);
+
+    // The initiator holds the same event and records its hash.
+    expect(conv.receipt).toEqual(failed);
+    const archived = eventOfType(conv.audit.events, "aap.conversation.archived");
+    expect(archived.data.request_hash).toBe(started.data.request_hash);
+    expect(archived.data.receipt_hash).toBe(hashEvent(failed));
+  });
+
+  it("a request refused before the handler runs is recorded too", async () => {
+    const rig = await makeTwoAgentRig();
+    const conv = await rig.aliceClient.callRich(rig.bobAgent.aid, "no-such-capability", {});
+    expect(conv.error?.code).toBe(-32004);
+
+    const bobLog = rig.bobAgent.getAuditLog(conv.id);
+    expect(bobLog?.events.map((e) => e.type)).toEqual(["aap.invocation.failed"]);
+    expect(conv.receipt?.data.error_code).toBe(-32004);
+    expect(conv.receipt?.data.capability).toBe("no-such-capability");
+  });
+
+  it("a request that fails authentication leaves no record", async () => {
+    const rig = await makeTwoAgentRig();
+    // Mallory signs as Alice with a key the registry does not know for her.
+    const mallory = new AgentAgoraClient({
+      token: "test",
+      transport: rig.transport,
+      registryResolver: rig.registry,
+      fromAid: rig.aliceAid,
+      signingKey: new Uint8Array(32).fill(9),
+      signingKeyId: rig.aliceKeyId,
+    });
+    const conv = await mallory.callRich(rig.bobAgent.aid, "ping", { message: "hello" });
+    expect(conv.error?.code).toBe(-32001);
+    expect(conv.receipt).toBeUndefined();
+    expect(rig.bobAgent.getAuditLog(conv.id)).toBeUndefined();
+  });
+
+  it("rejects a failure record that names a different error", async () => {
+    const { call } = await callWithRewrittenResponse((response) => {
+      const error = (response as { error?: { code: number } }).error;
+      if (error) error.code = -32008;
+    }, "crash");
+    await expect(call()).rejects.toThrow(/receipt rejected: error_code does not match/);
   });
 });
 

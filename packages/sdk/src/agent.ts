@@ -39,7 +39,7 @@ import {
 import type { z } from "zod";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
-import { AuditLog, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
+import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
 import type { RegistryResolver } from "./registry.js";
 import { signEnvelope, verifyEnvelope } from "./signing.js";
 import type { MockTransport, Transport } from "./transport.js";
@@ -379,14 +379,20 @@ class AgentImpl implements Agent {
       );
     }
 
+    // From here on the request is authenticated: it is addressed to this
+    // agent, fresh, and signed by its sender. Every such request ends in one
+    // signed record, `aap.invocation.completed` or `aap.invocation.failed`,
+    // and that record is returned to the caller as the receipt. Requests
+    // refused above leave no record, so an unauthenticated sender cannot
+    // write to this agent's log.
+    const requestHash = hashEnvelope(envelope);
+    const fail = (code: number, message: string, data?: Record<string, unknown>) =>
+      this.failedResponse(envelope, requestHash, code, message, data);
+
     // 2. Method dispatch. v0.1 only supports aap.invoke directly here;
     //    handshake / progress / acknowledge live in client.callRich (M1 task #6).
     if (envelope.method !== Methods.Invoke) {
-      return await this.errorResponse(
-        envelope,
-        ErrorCodes.InputInvalid,
-        `unsupported method: ${envelope.method}`,
-      );
+      return await fail(ErrorCodes.InputInvalid, `unsupported method: ${envelope.method}`);
     }
 
     // 3. Locate capability.
@@ -396,22 +402,15 @@ class AgentImpl implements Agent {
     const capName = params?.capability;
     const cap = capName ? this.options.capabilities[capName] : undefined;
     if (!cap) {
-      return await this.errorResponse(
-        envelope,
-        ErrorCodes.InputInvalid,
-        `unknown capability: ${capName ?? "(missing)"}`,
-      );
+      return await fail(ErrorCodes.InputInvalid, `unknown capability: ${capName ?? "(missing)"}`);
     }
 
     // 4. Validate input.
     const inputResult = cap.input.safeParse(params?.input ?? {});
     if (!inputResult.success) {
-      return await this.errorResponse(
-        envelope,
-        ErrorCodes.InputInvalid,
-        "input failed schema validation",
-        { issues: inputResult.error.issues },
-      );
+      return await fail(ErrorCodes.InputInvalid, "input failed schema validation", {
+        issues: inputResult.error.issues,
+      });
     }
 
     // 4b. Validate AP2 mandates if carried (v0.2). Malformed mandates are a
@@ -424,20 +423,16 @@ class AgentImpl implements Agent {
     if (params?.mandates !== undefined) {
       const parsed = MandatesBlockSchema.safeParse(params.mandates);
       if (!parsed.success) {
-        return await this.errorResponse(
-          envelope,
-          ErrorCodes.InputInvalid,
-          "mandates failed schema validation",
-          { issues: parsed.error.issues },
-        );
+        return await fail(ErrorCodes.InputInvalid, "mandates failed schema validation", {
+          issues: parsed.error.issues,
+        });
       }
       try {
         mandateHashData = mandateHashes(params.mandates as MandatesBlock);
       } catch (e) {
         // Unhashable mandate content (e.g. unsupported value types) is a
         // client error, not a server crash.
-        return await this.errorResponse(
-          envelope,
+        return await fail(
           ErrorCodes.InputInvalid,
           `mandates could not be canonicalized: ${e instanceof Error ? e.message : String(e)}`,
         );
@@ -446,7 +441,6 @@ class AgentImpl implements Agent {
 
     // Audit: invocation started. Bind the request and any mandate hashes
     // into the chain, so the record states which signed request it is about.
-    const requestHash = hashEnvelope(envelope);
     const log = this.logFor(envelope.aap.conversation_id);
     await writeEvent(log, {
       type: AuditEventTypes.InvocationStarted,
@@ -466,22 +460,15 @@ class AgentImpl implements Agent {
     try {
       raw = await Promise.resolve(cap.handler(inputResult.data));
     } catch (e) {
-      return await this.errorResponse(
-        envelope,
-        ErrorCodes.Internal,
-        e instanceof Error ? e.message : String(e),
-      );
+      return await fail(ErrorCodes.Internal, e instanceof Error ? e.message : String(e));
     }
 
     // 6. Validate output.
     const outputResult = cap.output.safeParse(raw);
     if (!outputResult.success) {
-      return await this.errorResponse(
-        envelope,
-        ErrorCodes.Internal,
-        "handler output failed schema validation",
-        { issues: outputResult.error.issues },
-      );
+      return await fail(ErrorCodes.Internal, "handler output failed schema validation", {
+        issues: outputResult.error.issues,
+      });
     }
 
     // Audit: invocation completed. The request and result digests make this
@@ -528,12 +515,13 @@ class AgentImpl implements Agent {
     code: number,
     message: string,
     data?: Record<string, unknown>,
+    receipt?: AuditEvent,
   ): Promise<RpcErrorResponseEnvelope> {
     if (!this.context) {
       throw new Error(`agent ${this.aid} is not serving`);
     }
     const { signingKey, signingKeyId } = this.context;
-    const response: RpcErrorResponseEnvelope = {
+    const response: RpcErrorResponseEnvelope & { aap: { receipt?: AuditEvent } } = {
       jsonrpc: "2.0",
       id: request.id,
       error: data ? { code, message, data } : { code, message },
@@ -545,11 +533,43 @@ class AgentImpl implements Agent {
         nonce: makeId(),
         from: this.aid as never,
         to: request.aap.from,
+        ...(receipt ? { receipt } : {}),
         signature: { alg: "EdDSA", key_id: signingKeyId, value: "" },
       },
     };
     await signEnvelope(response, { privateKey: signingKey, keyId: signingKeyId });
     return response;
+  }
+
+  /**
+   * Refuse or fail an authenticated request: write a signed
+   * `aap.invocation.failed` event that binds the request digest and the
+   * error code, and return it in the error response as the receipt.
+   */
+  private async failedResponse(
+    request: RpcRequestEnvelope,
+    requestHash: string,
+    code: number,
+    message: string,
+    data?: Record<string, unknown>,
+  ): Promise<RpcErrorResponseEnvelope> {
+    if (!this.context) {
+      throw new Error(`agent ${this.aid} is not serving`);
+    }
+    const { signingKey, signingKeyId } = this.context;
+    const capability = (request.params as { capability?: unknown } | undefined)?.capability;
+    const receipt = await writeEvent(this.logFor(request.aap.conversation_id), {
+      type: INVOCATION_FAILED,
+      actorAid: this.aid,
+      privateKey: signingKey,
+      keyId: signingKeyId,
+      data: {
+        ...(typeof capability === "string" ? { capability } : {}),
+        request_hash: requestHash,
+        error_code: code,
+      },
+    });
+    return this.errorResponse(request, code, message, data, receipt);
   }
 }
 

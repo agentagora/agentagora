@@ -7,7 +7,7 @@
  */
 
 import type { AuditEvent, AuditEventType } from "@agentagora/protocol";
-import { type AuditLog, hashEvent } from "../audit.js";
+import { type AuditLog, type INVOCATION_FAILED, hashEvent } from "../audit.js";
 import { signAuditEvent } from "../signing.js";
 import { makeId, makeTimestamp } from "./ids.js";
 
@@ -18,7 +18,7 @@ import { makeId, makeTimestamp } from "./ids.js";
 export async function writeEvent(
   log: AuditLog,
   options: {
-    type: AuditEventType;
+    type: AuditEventType | typeof INVOCATION_FAILED;
     actorAid: string;
     privateKey: Uint8Array;
     keyId: string;

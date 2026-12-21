@@ -21,6 +21,13 @@ import {
 import { sha256 } from "@noble/hashes/sha256";
 import { canonicalizeForSigning, canonicalizeJson } from "./canonical.js";
 
+/**
+ * Event type for an authenticated request that was refused or that failed.
+ * Not in AAP v0.2.1, whose event list has no failure record; event `type`
+ * is an open string on the wire. See docs/invocation-records.md.
+ */
+export const INVOCATION_FAILED = "aap.invocation.failed";
+
 /** Hash an event's canonical bytes (with signature.value cleared). */
 export function hashEvent(event: AuditEvent): string {
   const cloned = JSON.parse(JSON.stringify(event)) as AuditEvent;

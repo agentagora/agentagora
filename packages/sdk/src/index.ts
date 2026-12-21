@@ -29,6 +29,7 @@ export {
 } from "./signing.js";
 export {
   AuditLog,
+  INVOCATION_FAILED,
   hashEnvelope,
   hashEvent,
   hashMandate,
