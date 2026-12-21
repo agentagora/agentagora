@@ -119,6 +119,8 @@ A registry SHOULD issue certificates with a short lifetime and issue a fresh one
 
 Agent keys are Ed25519. An implementation MUST refuse a public key of small order wherever it accepts one: on publish, in a certificate, and before verifying any signature under it. Under such a key a fixed signature verifies for every message.
 
+A verifier MUST also refuse a signature whose R value (its first 32 bytes) is a point of small order. Some Ed25519 libraries accept one, and with it the holder of an ordinary key can produce a single signature that verifies for every message. A receipt signed that way would state nothing. Nobody without the private key can forge with it.
+
 `signature.key_id` on envelopes and events is a label chosen by the signer. A verifier MUST NOT use it to select a key. The key comes from the identity certificate of the AID that claims to have signed.
 
 **Open (B5).** Rotation and revocation. Today a registry binds one key to an AID on first publish and serves that key in every certificate. There is no protocol message to rotate it and no published revocation list. A verifier learns of a change only by resolving again, so the certificate lifetime and the resolver cache bound how long a stale key is accepted.
@@ -282,7 +284,9 @@ A responder MUST check, in this order:
 
 The nonce is checked after the signature, so that an unauthenticated sender can neither fill the responder's nonce store nor use up a nonce the real initiator is about to send.
 
-A request that passes all four checks is **authenticated**. Every authenticated request MUST end in exactly one signed record (§7.4). A request that fails any check MUST NOT produce a record, since otherwise anyone could write to a responder's log.
+Before the freshness check, a responder MUST refuse a request in a version it does not implement (§9), and one whose AAP fields do not have the format this document gives them, including an empty nonce or `conversation_id`.
+
+A request that passes all of these checks is **authenticated**. Every authenticated request MUST end in exactly one signed record (§7.4). A request that fails any check MUST NOT produce a record, since otherwise anyone could write to a responder's log.
 
 Timestamps are ISO 8601 in UTC with millisecond precision: `2026-12-16T12:00:00.000Z`.
 
@@ -320,7 +324,7 @@ HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`.
 
 | Code | Name | Meaning |
 |---|---|---|
-| -32001 | `aap.unauthorized` | The request failed a check in §6.1 |
+| -32001 | `aap.unauthorized` | The request failed a check in §6.1, other than the version check |
 | -32002 | `aap.scope_denied` | The caller lacks a required scope |
 | -32003 | `aap.manifest_mismatch` | Manifest signature invalid or out of date |
 | -32004 | `aap.input_invalid` | Unknown method or capability, or input failed schema validation |
@@ -555,7 +559,7 @@ Breaking:
 - Certificate claim `aap.settlement` removed, `aap.manifest_url` optional, `aap.did_placeholder` removed (§3.2).
 - A responder returns a receipt with every response to an authenticated request, and an initiator rejects a response without a valid one (§7.5).
 - A resolver refuses an agent whose record has no manifest signature (§5.2).
-- Small-order keys are refused (§3.3).
+- Small-order keys and signatures with a small-order R are refused (§3.3).
 - The reserved registry label `agentagora` and the self-hosted pointer document are removed (§3.1, §5.2).
 - A responder checks the addressee, then freshness, signature and nonce in that order, keeps nonces for the whole freshness window, and writes no record for a request that fails (§6.1).
 - Signed envelopes and events contain no non-integer number (§6.2, §7.1).
@@ -588,19 +592,18 @@ Added:
 
 | Draft | Reference implementation today |
 |---|---|
-| Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. Responses echo the request's version. The agent does not check the version. No -32009 |
+| Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. The agent accepts both, echoes the request's version, and refuses any other with -32009. The code is defined in the SDK and not in `@agentagora/protocol` |
 | A response without a valid receipt is rejected (§7.5) | A response with no receipt is accepted |
 | `aap.settlement` not in the certificate, `aap.manifest_url` optional (§3.2) | Both issued and both required by the schema |
 | `pricing` optional in the manifest (§4.2) | Required by the schema |
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
 | Core has no escrow events (§7.4) | The client writes `aap.escrow.*` events when a settlement channel is configured |
 | Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
-| Small-order keys refused wherever a key is accepted (§3.3) | Refused on publish and for `aap.pubkey` in the resolver. Not checked in envelope or event verification, for keys from other resolvers, or for the registry's own signing key |
 | Scopes `agent.invoke`, `agent.publish` (§3.5) | The registry issues `["agent:publish"]` in every certificate |
 | `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
 | Certificate issuer and expiry always checked, keys fetched from `<iss>` (§3.2) | The resolver has switches that turn both checks off, and fetches the key set from its configured base URL |
 | No reserved registry label, record fetched from the registry that issued the AID (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The resolver queries its one base URL whatever the label |
-| Inbound envelopes match the formats of §6.1 and §6.2 | Fields are checked to be strings. The timestamp is parsed leniently and an empty nonce or conversation id passes |
+| Envelopes match the formats of §6.1 and §6.2 | Checked for requests. The initiator does not check a response against the envelope format |
 | A refusal without a receipt is read as no answer (§6.2) | The client treats it as an ordinary error |
 | Initiator records hold no error text (§7.4, §8) | `aap.conversation.archived` after a failure stores the whole error object |
 | `aap.feedback.recorded` and AP2 mandates are outside the core (§7.4, §12) | The client can write feedback events. The agent validates `params.mandates` and both sides record mandate hashes |
@@ -632,7 +635,7 @@ Added:
 | C5 Privacy of records | Open | §7.8, §8 |
 | C6 Retention | Open | §7.8 |
 | D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
-| D3 Interop notes | Decided, not spec text | `docs/AAP-interop-positioning.md`, not yet rewritten |
+| D3 Interop notes | Done, not spec text | [`AAP-interop-positioning.md`](AAP-interop-positioning.md), rewritten 2026-12-16 |
 
 ---
 
