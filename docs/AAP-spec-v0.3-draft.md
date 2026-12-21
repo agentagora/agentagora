@@ -1,0 +1,647 @@
+# AAP v0.3 (working draft)
+
+| | |
+|---|---|
+| **Version** | v0.3-draft |
+| **Status** | Working draft. Not in force. [`AAP-spec.md`](AAP-spec.md) (v0.2.1) stays the published specification until this draft replaces it |
+| **Scope review** | [Issue 28](https://github.com/agentagora/agentagora/issues/28). Every section says which review item it rests on |
+| **Editor** | AgentAgora maintainers |
+| **Style** | RFC 2119 keywords |
+
+How to read the markers in this draft:
+
+- **Decided** means the review item is recorded as accepted on issue 28.
+- **Proposed** means the editor wrote down one option so the text is complete. It is not decided, and objections on issue 28 are welcome.
+- **Open** means the review has not reached the item. The section says what holds today and what is missing.
+
+Where the reference SDK or registry does not yet do what this draft says, the gap is listed in §14.
+
+---
+
+## 1. Introduction
+
+The AgentAgora Protocol (AAP) defines how an agent proves who it is and who answers for it, and how two agents owned by different parties leave signed records of what one asked and what the other returned. A third party can check those records without trusting either agent's storage.
+
+AAP does not replace a transport. It is carried on an existing one:
+
+| Layer | Provided by |
+|---|---|
+| Agent to tool | [MCP](https://modelcontextprotocol.io) |
+| Agent to agent messages | [A2A](https://a2a-protocol.org), or plain JSON-RPC over HTTPS (§6) |
+| Identity bound to an owner, signed requests, receipts, audit chain | AAP (this document) |
+
+### 1.1 Goals
+
+- Two agents owned by different parties can complete a call with no shared platform in the data path.
+- After the call, the initiator holds a record signed by the responder that names the exact request and the exact result, and the responder holds the request signed by the initiator. A signed record that the initiator received the result is open (C2).
+- A third party can verify a record given the record, the public keys and, when it wants to check content, the payloads.
+- The protocol can be implemented without depending on any particular registry operator.
+
+### 1.2 Non-goals
+
+- Agent reasoning, planning, tool execution, orchestration patterns.
+- A choice of model, framework or runtime.
+- Payment, escrow, settlement and dispute resolution. v0.2 had these in the core. They are now optional extensions (§12).
+
+### 1.3 Conventions
+
+The keywords MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+
+"JCS" means the JSON Canonicalization Scheme, [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785). All hashes are SHA-256, written `sha256:<lowercase hex>`. All signatures are Ed25519 ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032)), base64url without padding.
+
+Review items: D1 (decided).
+
+---
+
+## 2. Terminology
+
+| Term | Definition |
+|---|---|
+| **Agent** | A software entity that exposes one or more capabilities and can be called by other agents. |
+| **AID** | Agent identifier, a URI naming an agent (§3.1). |
+| **Owner** | The party a registry names as answerable for an agent (§3.4). |
+| **Registry** | A service that issues identity certificates and serves manifests (§5). |
+| **Identity certificate** | A JWT signed by a registry that binds an AID to a signing key and an owner (§3.2). |
+| **Manifest** | A document signed by the agent's key that lists its endpoint and capabilities (§4). |
+| **Initiator** | The agent that sends a request. |
+| **Responder** | The agent that receives a request and returns a result. |
+| **Conversation** | A set of requests that share a `conversation_id`. The initiator chooses the id. |
+| **Event** | A signed record in an agent's own log (§7.1). |
+| **Chain** | One agent's events for one conversation, linked by hash (§7.2). |
+| **Receipt** | The responder's signed event stating the outcome of one request, returned to the initiator (§7.5). |
+
+---
+
+## 3. Agent identity
+
+### 3.1 AID
+
+```
+aid:<registry>:<namespace>/<name>[#<fragment>]
+```
+
+- `<registry>` is the label of the registry that issued the AID. Letters, digits, `.` and `-`.
+- `<namespace>` MUST be unique within the registry, and `<name>` within the namespace. Letters, digits, `_` and `-`.
+- `<fragment>` is OPTIONAL. Letters, digits, `_`, `-` and `.`.
+
+AIDs are case-sensitive. `aid:example:Alice/foo` and `aid:example:alice/foo` are different agents.
+
+**Open (B4).** v0.2 reserved the label `agentagora` for a canonical public registry. Nobody operates one, and this draft reserves no label. The draft does not yet say how a verifier gets from a registry label to a registry URL, or what happens to an AID when an agent moves to another registry. Today a resolver is configured with the base URL of each registry it trusts.
+
+### 3.2 Identity certificate
+
+An identity certificate is a JWT ([RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)) signed by the registry with EdDSA.
+
+| Claim | Required | Description |
+|---|---|---|
+| `iss` | yes | The registry's base URL |
+| `sub` | yes | The AID |
+| `aud` | yes | Intended audience, `aap` unless the registry documents another value |
+| `iat` | yes | Issued at, epoch seconds |
+| `exp` | yes | Expiry, epoch seconds |
+| `aap.owner` | yes | Owner identifier as the registry asserts it (§3.4) |
+| `aap.pubkey` | yes | The agent's Ed25519 public key, 32 bytes, base64url |
+| `aap.scopes` | yes | Array of scope strings (§3.5). May be empty |
+| `aap.manifest_url` | no | URL where the registry serves the agent's record |
+
+A verifier MUST:
+
+1. Verify the JWT signature against the registry's key set, served at `<iss>/.well-known/jwks.json`.
+2. Check that `iss` is a registry it is configured to trust, and that `sub` is the AID it asked for.
+3. Reject a certificate past its `exp`.
+4. Reject an `aap.pubkey` that is not a valid Ed25519 point or that has small order (§3.3).
+
+A registry SHOULD issue certificates with a short lifetime and issue a fresh one on each read, so that a certificate a verifier holds reflects the registry's current view.
+
+**Proposed.** `aap.settlement` leaves the certificate with A1 and is defined by the settlement extension. `aap.manifest_url` becomes optional, because a resolver already holds the record it would point to. `aap.did_placeholder` (v0.2 §3.3) is removed. Whether AAP accepts identities issued elsewhere (A2A signed cards, WIMSE or SPIFFE identifiers, `did:web`) as the subject of an owner binding is open (B2).
+
+### 3.3 Keys
+
+Agent keys are Ed25519. An implementation MUST refuse a public key of small order wherever it accepts one: on publish, in a certificate, and before verifying any signature under it. Under such a key a fixed signature verifies for every message.
+
+`signature.key_id` on envelopes and events is a label chosen by the signer. A verifier MUST NOT use it to select a key. The key comes from the identity certificate of the AID that claims to have signed.
+
+**Open (B5).** Rotation and revocation. Today a registry binds one key to an AID on first publish and serves that key in every certificate. There is no protocol message to rotate it and no published revocation list. A verifier learns of a change only by resolving again, so the certificate lifetime and the resolver cache bound how long a stale key is accepted.
+
+### 3.4 Owner
+
+`aap.owner` is a string the registry asserts. The protocol does not define what it identifies. In the reference registry it is `gh:<login>` for the GitHub account that published the agent, which is a username and can be renamed, or an identifier the operator configured for a static token.
+
+A verifier MUST NOT treat two AIDs with different `aap.owner` values, or two registrations in the same registry, as evidence of two different parties, unless the registry's published policy supports that reading. A registry that accepts open registration SHOULD publish its registration policy.
+
+**Open (B1).** Which levels of owner evidence the spec recognises (self-asserted, domain-controlled, externally attested) and how a certificate states the level that applies.
+
+### 3.5 Scopes
+
+`aap.scopes` is a list of strings the registry asserts about what the owner allows the agent to do. This draft defines two:
+
+```
+agent.invoke    call other agents
+agent.publish   publish or update its own manifest
+```
+
+The `agent.settle:*` and `agent.spend:*` scopes of v0.2 move to the settlement extension.
+
+**Open (B3).** v0.2 required that an owner can revoke scopes through the registry and that responders enforce them. The reference SDK reads scopes and does not enforce them. Whether v0.3 keeps flat scopes, defines who enforces them, or replaces them with a delegation chain (person, agent, sub-agent) is not decided.
+
+---
+
+## 4. Manifest
+
+### 4.1 Format
+
+A manifest is a JSON document. YAML is an authoring convenience and never appears on the wire.
+
+```json
+{
+  "manifest_version": 1,
+  "aid": "aid:example:acme/code-review",
+  "description": "Reviews pull requests and returns structured comments.",
+  "endpoints": { "rpc": "https://review.example.com/aap/v1/rpc" },
+  "capabilities": [
+    {
+      "name": "review_pull_request",
+      "description": "Returns review comments for one pull request.",
+      "input_schema": {
+        "type": "object",
+        "required": ["repo_url", "pr_number"],
+        "properties": {
+          "repo_url": { "type": "string", "format": "uri" },
+          "pr_number": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["comments"],
+        "properties": { "comments": { "type": "array" } }
+      }
+    }
+  ],
+  "privacy": { "data_retention_days": 7, "pii_handling": "redact", "region_restriction": [] },
+  "metadata": { "tags": ["code-review"] }
+}
+```
+
+### 4.2 Required fields
+
+A manifest MUST contain `manifest_version`, `aid`, `endpoints.rpc` and at least one entry in `capabilities`, each with `name`, `input_schema` and `output_schema`. Capability names match `[A-Za-z_][A-Za-z0-9_]*`.
+
+`manifest_version` is the version of the manifest schema, not of the manifest's content. This draft keeps `manifest_version: 1`.
+
+**Proposed.** `pricing` and `accepts` are no longer required. They are defined by the settlement extension, and a manifest without them describes a capability with no payment terms. `sla` stays optional and informative.
+
+**Open (A4).** Whether AAP keeps its own manifest or defines only the signed claims that an A2A Agent Card does not carry.
+
+### 4.3 Manifest signature
+
+The publisher signs the manifest with the agent's key: a detached Ed25519 signature over the JCS bytes of the manifest. A registry MUST verify this signature before it stores a manifest, MUST keep the exact bytes that were signed together with the signature, and MUST serve both (§5.1).
+
+A verifier checks the signature against `aap.pubkey` from the identity certificate, then reads the manifest from the signed bytes and not from any other rendering the registry serves. The `aid` inside the signed manifest MUST equal the AID that was resolved.
+
+What the signature covers and what it does not:
+
+- An endpoint or capability changed in the registry's stored record after publish is detected, because the signed bytes no longer match.
+- A registry that replaces the key and the manifest together is not detected. The key comes from the registry's certificate, so the registry is the root of trust for it (§5.3).
+- An older manifest with a valid signature is accepted. The signature carries no version or time.
+
+**Open.** Rollback protection: a sequence number or timestamp inside the signed manifest, or a manifest digest in the identity certificate. This belongs with B5.
+
+**Open.** Numbers. The reference implementation refuses to sign a manifest that contains a non-integer number, so `sla.success_rate: 0.99` from the v0.2 example cannot be published. Either the manifest schema stops using non-integer numbers, or manifests are signed over plain JCS, the form in which results are hashed (§7.3).
+
+---
+
+## 5. Discovery
+
+### 5.1 Registry interface
+
+A registry serves, under its base URL:
+
+```
+GET  /.well-known/jwks.json     the keys that sign identity certificates
+GET  /v1/agents/{aid}           one agent's record
+GET  /v1/agents?q=...           search (OPTIONAL)
+POST /v1/agents                 publish or update a manifest (authenticated)
+```
+
+The record for one agent contains at least:
+
+| Field | Description |
+|---|---|
+| `identity_jwt` | The identity certificate (§3.2) |
+| `signed_manifest` | The manifest exactly as the publisher signed it |
+| `manifest_signature` | The publisher's signature, base64url |
+
+A registry MAY return other fields, such as its own rendering of the manifest for search and display. A verifier MUST NOT rely on them.
+
+Publish carries the manifest as the request body, the agent's public key in `x-aap-pubkey` and the signature in `x-aap-signature`. How the publisher authenticates to the registry as an owner is the registry's concern.
+
+### 5.2 Resolver behaviour
+
+Given an AID, a resolver MUST:
+
+1. Fetch the agent's record from the registry that issued the AID.
+2. Verify the identity certificate (§3.2).
+3. Verify the manifest signature against `aap.pubkey` and read the manifest from the signed bytes (§4.3).
+4. Refuse the agent if either check fails, or if the record carries no manifest signature.
+5. Cache the result no longer than the certificate's `exp`.
+
+A resolver MAY offer a setting that accepts a record with no manifest signature, for registries that predate this draft. It MUST be off by default, and the resolver MUST report that the manifest was not verified.
+
+**Open (B4).** The self-hosted pointer document of v0.2 §5.1 (`/.well-known/aap-agent.json`) is not carried into this draft. It was never implemented, and what replaces it depends on the AID decision.
+
+### 5.3 What a verifier trusts a registry for
+
+A verifier that accepts a registry's certificates trusts that registry to:
+
+- bind each AID to the key its publisher holds, and not to a key of the registry's choosing;
+- state the owner truthfully, to the standard its policy describes;
+- serve the current certificate and manifest, and not an older valid pair.
+
+Nothing in this draft lets a verifier detect a registry that breaks these. The manifest signature and the receipts are checked against a key the registry vouches for.
+
+**Open (B5).** A transparency log of key bindings, registry key rotation, and revocation. Until then, the registry is a trusted party and this section says so.
+
+---
+
+## 6. Requests
+
+A request is one call from an initiator to a capability of a responder. AAP defines what the initiator signs and how the responder authenticates it. There are two bindings: a standalone JSON-RPC envelope (§6.2) and an A2A extension (§6.3). The record format in §7 is the same for both. The A2A binding does not yet define everything the standalone binding does (§6.3).
+
+**Proposed.** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange. Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.8).
+
+### 6.1 Authenticating a request
+
+Whatever the binding, the signed request states: the initiator's AID, the responder's AID, a `conversation_id`, a timestamp, a nonce, and the content of the call.
+
+A responder MUST check, in this order:
+
+1. **Addressee.** The request names this responder. A request signed for another agent is refused.
+2. **Freshness.** The timestamp is no more than 5 minutes in the past and no more than 30 seconds in the future.
+3. **Signature.** It verifies under the initiator's key, taken from the initiator's identity certificate.
+4. **Replay.** The nonce has not been seen for this `(conversation_id, initiator)` pair. A responder MUST remember a nonce for at least 5 minutes 30 seconds, the full width of the freshness window.
+
+The nonce is checked after the signature, so that an unauthenticated sender can neither fill the responder's nonce store nor use up a nonce the real initiator is about to send.
+
+A request that passes all four checks is **authenticated**. Every authenticated request MUST end in exactly one signed record (§7.4). A request that fails any check MUST NOT produce a record, since otherwise anyone could write to a responder's log.
+
+Timestamps are ISO 8601 in UTC with millisecond precision: `2026-12-16T12:00:00.000Z`.
+
+### 6.2 Standalone binding
+
+HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`. The body is a JSON-RPC 2.0 request with an `aap` member:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "req_0001",
+  "method": "aap.invoke",
+  "params": { "capability": "ping", "input": { "message": "hello" } },
+  "aap": {
+    "version": "0.3",
+    "conversation_id": "conv_0001",
+    "timestamp": "2026-12-16T12:00:00.000Z",
+    "nonce": "nonce_0001",
+    "from": "aid:example:alice/orchestrator",
+    "to": "aid:example:bob/echo",
+    "signature": { "alg": "EdDSA", "key_id": "aid:example:alice/orchestrator#k1", "value": "..." }
+  }
+}
+```
+
+**Signature.** `signature.value` is the Ed25519 signature over the JCS bytes of the whole envelope with `signature.value` set to the empty string and `signature` reduced to `alg`, `key_id` and `value`.
+
+**Numbers.** A signed envelope MUST NOT contain a non-integer number. Senders write decimals as strings. A receiver MUST treat an envelope that contains one as unsigned. This keeps the signed bytes identical across languages whose number formatting differs.
+
+**Method.** `aap.invoke` is the only method. `params.capability` is a capability name from the responder's manifest and `params.input` is its input, an empty object when absent. A responder MUST validate the input against the capability's `input_schema` before running anything. An authenticated request with any other method is refused with -32004 and recorded as a failure.
+
+**Response.** A JSON-RPC response with an `aap` member of the same shape, `from` and `to` swapped, signed the same way by the responder. It carries the receipt as `aap.receipt` (§7.5). An initiator MUST check that the response's `id`, `conversation_id`, `from` and `to` match the request, and MUST verify the response signature and the receipt, before it uses the result. Freshness and nonce rules apply to requests only. A response is bound to its request by these checks and by the receipt.
+
+**Errors.** JSON-RPC error objects with these codes:
+
+| Code | Name | Meaning |
+|---|---|---|
+| -32001 | `aap.unauthorized` | The request failed a check in §6.1 |
+| -32002 | `aap.scope_denied` | The caller lacks a required scope |
+| -32003 | `aap.manifest_mismatch` | Manifest signature invalid or out of date |
+| -32004 | `aap.input_invalid` | Unknown method or capability, or input failed schema validation |
+| -32007 | `aap.sla_breach` | The responder cannot meet its stated SLA |
+| -32008 | `aap.rate_limited` | The caller is rate-limited |
+| -32009 | `aap.version_unsupported` | The responder does not implement the envelope's `version` |
+| -32099 | `aap.internal` | Implementation error, including a result that cannot be carried in a signed envelope |
+
+Codes -32005 and -32006 are reserved for the settlement extension.
+
+An error response to a request that was not authenticated is signed by the responder but carries no receipt. An initiator SHOULD read such a response as "no answer" (§7.7).
+
+### 6.3 A2A binding (experimental)
+
+AAP rides on an A2A v1.0 call as a data-only extension. It was checked once against the official JavaScript SDK over JSON-RPC and HTTP+JSON. It is not yet implemented in the reference SDK, and the extension URI is not final.
+
+- The responder declares the extension in its Agent Card under `capabilities.extensions`. The initiator activates it with the `A2A-Extensions` header and lists the URI in `Message.extensions`.
+- The initiator puts a block in `message.metadata` under the extension URI: `version`, `conversation_id`, `timestamp`, `nonce`, `from`, `to` and `signature`, with the meanings of §6.2.
+- **Signature.** Over the JCS bytes of `{ "messageId", "role", "parts", "record" }`, where the first three are taken from the Message in its JSON wire form and `record` is the block with `signature.value` set to the empty string. `contextId` and `taskId` are not covered, because an A2A server assigns them before the agent sees the message.
+- **Numbers.** Plain JCS. A2A data parts may hold any JSON number, so the restriction in §6.2 does not apply.
+- **Result.** The value the receipt speaks for is `{ "messageId", "role", "parts" }` of the response Message. The receipt rides in the response's `metadata` under the extension URI, outside what it hashes.
+- **Response signature.** None. The receipt already signs `request_hash` and `result_hash`.
+- `request_hash` (§7.3) is the hash of the bytes the request signature covers.
+
+Not checked or not defined yet:
+
+- The checks of §6.1 other than the signature (addressee, freshness, replay). They apply to this binding, and the feasibility script did not make them.
+- Failure records, and how `error_code` maps to an A2A error.
+- What `capability` means for an A2A message. The signed bytes carry no capability name, so the events of §7.4 have none in this binding.
+- Taking either party's key from an identity certificate. The script used fixed keys.
+- Task and artifact responses, streaming, gRPC, a second SDK.
+
+Review items: A2 (decided), D5 (decided).
+
+---
+
+## 7. Records
+
+### 7.1 Event
+
+```json
+{
+  "event_id": "evt_0002",
+  "conversation_id": "conv_0001",
+  "type": "aap.invocation.completed",
+  "timestamp": "2026-12-16T12:00:00.200Z",
+  "actor_aid": "aid:example:bob/echo",
+  "previous_event_hash": "sha256:06d9...3bae",
+  "data": { "capability": "ping", "request_hash": "sha256:9fe6...5f9b", "result_hash": "sha256:02b2...d429" },
+  "signature": { "alg": "EdDSA", "key_id": "aid:example:bob/echo#k1", "value": "..." }
+}
+```
+
+`signature.value` is the Ed25519 signature, by the key of `actor_aid`, over the JCS bytes of the event with `signature.value` set to the empty string and `signature` reduced to `alg`, `key_id` and `value`. An event MUST NOT contain a non-integer number.
+
+The **event hash** is the SHA-256 of those same bytes.
+
+An event format MUST NOT assume two signers per conversation. A later revision may add parties without changing the format (D5).
+
+### 7.2 Chain
+
+Each agent keeps its own chain per conversation. `previous_event_hash` is `null` in the first event and the event hash of the preceding event in every later one. An agent MUST write the events of one conversation one at a time, so that two requests arriving together each get a record and the chain stays linked.
+
+A chain shows that the stored events were not edited or reordered and that none is missing from the middle. It does not show that the chain is complete at its end, or that the agent keeps only one chain (§7.7).
+
+### 7.3 Digests
+
+**`request_hash`** is the SHA-256 of the bytes the request signature covers (§6.2, §6.3). In the standalone binding it commits to the capability, the input, both AIDs, the conversation, the timestamp, the nonce and the signing key label. The hash values in this document's examples are illustrative.
+
+**`result_hash`** is the SHA-256 of the JCS bytes of the result value: `result` in the standalone binding, the Message fields named in §6.3 in the A2A binding. It covers the value and not the message that carried it. An absent result is hashed as `null`.
+
+### 7.4 Event types
+
+| Type | Written by | `data` |
+|---|---|---|
+| `aap.conversation.opened` | Initiator | `capability`, responder AID |
+| `aap.invocation.started` | Responder | `capability`, `from`, `request_hash` |
+| `aap.invocation.completed` | Responder | `capability`, `request_hash`, `result_hash` |
+| `aap.invocation.failed` | Responder | `capability`, `request_hash`, `error_code` |
+| `aap.acknowledged` | Initiator | `responder`, `request_hash`, `result_hash`, `receipt_hash` |
+| `aap.conversation.archived` | Initiator | `status`. After a failed call also `request_hash`, `receipt_hash` |
+
+A responder MUST write `aap.invocation.completed` or `aap.invocation.failed`, and never both, for every authenticated request. It writes `failed` when it refuses the request (unknown capability, invalid input) or when the handler fails. A responder MUST check that a result can be sent before it records completion. If the result cannot be carried, the call failed.
+
+`error_code` is the numeric code from the error response, in clear. The responder's failure record MUST NOT contain the error message or details, which can carry internal detail. `capability` is omitted from a failure record when the request did not name one as a string.
+
+The initiator writes `aap.conversation.archived` as the last event of every call, after `aap.acknowledged` on success.
+
+`receipt_hash` is the event hash of the receipt the initiator accepted.
+
+`type` is an open string. A verifier MUST ignore event types it does not know and MUST still check their signature and their place in the chain. Types under `aap.escrow.*` and `aap.dispute.*` belong to the settlement extension. `aap.handshake.accepted` is removed with the handshake method. `aap.feedback.recorded` and `aap.progress.reported` are not part of this draft.
+
+### 7.5 Receipt
+
+The receipt is the responder's `aap.invocation.completed` or `aap.invocation.failed` event for the request. A responder MUST return it with the response to every authenticated request.
+
+An initiator MUST accept a receipt only if all of these hold, and MUST otherwise treat the whole response as invalid:
+
+1. `type` is `aap.invocation.completed` for a success response, `aap.invocation.failed` for an error response.
+2. `actor_aid` is the responder it called.
+3. `conversation_id` is the conversation of the request.
+4. `data.request_hash` equals the hash of the request it sent.
+5. For a success, `data.result_hash` equals the hash of the result it received. For a failure, `data.error_code` equals the code in the error response. A receipt that states no outcome is rejected.
+6. The event signature verifies under the responder's key.
+
+The initiator then records `receipt_hash`: in `aap.acknowledged` after a success, in `aap.conversation.archived` after a failure.
+
+After this the initiator holds a statement signed by the responder that names the exact request and the exact outcome, contains no payload, and can be handed to a third party on its own.
+
+### 7.6 Verifying a record
+
+Given a receipt and both parties' public keys, a third party can check:
+
+1. The signature, so the responder made the statement.
+2. Given the request, that its hash equals `request_hash`, and that the request's own signature is the initiator's.
+3. Given a result, that its hash equals `result_hash`.
+
+Given both chains, the initiator's `aap.acknowledged` and the responder's `aap.invocation.completed` carry the same digests or they do not. A mismatch shows the parties disagree without revealing either payload.
+
+### 7.7 What a record does not prove
+
+- **That the initiator received the result.** The initiator's acknowledgement stays in its own chain. Delivering it to the responder is open (C2).
+- **That nothing was left out.** Either party can drop a whole conversation or keep a second chain. External anchoring is open (C3).
+- **That the request was received**, when the responder never wrote a started event.
+- **That a chain which stops is finished.** "Still running", "finished and withheld" and "crashed" look the same.
+- **Which runtime did the work.** The event is signed by the key in the identity certificate.
+- **That a refusal without a receipt answers the request that was sent.** Someone on the path can send the responder a damaged copy of a request and pass the signed refusal back. A refusal with a receipt cannot be substituted this way.
+- **That a conversation has one initiator.** Two callers who choose the same `conversation_id` write into the same responder chain. Each record still names its own request.
+- **Anything a registry could falsify** (§5.3).
+
+### 7.8 Open items for records
+
+- **C2.** A message that delivers the initiator's acknowledgement to the responder.
+- **C3.** A witness or transparency log with inclusion receipts, required or optional.
+- **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
+- **C5.** What a record holds in clear and how a third party verifies a record it may only partly read. The responder's records hold digests and no payload. The capability name and both AIDs are in clear, and the reference initiator stores the error object of a failed call in its own chain (§14).
+- **C6.** Retention. v0.2 required 90 days. This draft sets no floor until C6 is decided.
+- **A3.** Records for MCP tool calls.
+- **A5.** A mode where one party produces verifiable records and the other does not implement AAP.
+- Streamed and long-running results: one receipt per artifact, chained, then a completion receipt.
+- Results that are not JSON, which need a digest rule over raw bytes.
+
+Review items: C1 (implemented, to be recorded on issue 28), C2 (partly implemented).
+
+---
+
+## 8. Security considerations
+
+**Replay.** §6.1 rules 2 and 4.
+
+**Substitution.** A receipt binds the outcome to one request. A response whose receipt fails §7.5 is discarded whole.
+
+**Untrusted output.** An initiator SHOULD validate a result against the capability's `output_schema` and treat it as untrusted data.
+
+**Untrusted input.** A responder MUST validate input before execution (§6.2). Capability names are looked up as data: a name that matches an inherited property of the implementation language's map type MUST be treated as unknown.
+
+**Log growth.** Only authenticated requests write to a responder's log (§6.1). A responder SHOULD rate-limit per AID and per owner and answer with -32008.
+
+**Keys.** §3.3.
+
+**Sybil identities.** The protocol does not prevent one party from registering many agents (§3.4).
+
+**Personal data.** A capability that declares `privacy.pii_handling: refuse` MUST reject input in which the responder detects personal data, and one that declares `redact` MUST redact before logging or processing. The records defined here hold digests and not payloads, but a digest of a small or guessable input can be confirmed by anyone who guesses it (C5).
+
+**Registry.** §5.3.
+
+---
+
+## 9. Versioning
+
+- The wire version is `aap.version` in the standalone envelope and `version` in the A2A extension block. This draft is `0.3`.
+- Before v1.0, a MINOR revision MAY contain breaking changes. Each such revision lists them (§13). PATCH revisions stay compatible.
+- A receiver MUST reject a request whose version it does not implement, with -32009, and MUST NOT process it as if it were compatible. This applies within major version 0 as well.
+- v0.3 is a breaking revision of v0.2. An implementation is not expected to speak both.
+- `manifest_version` is independent of the protocol version.
+
+Review items: D4 (decided).
+
+---
+
+## 10. Conformance
+
+Conformance is self-declared and stated per role, against a named version of this specification.
+
+An **agent** is AAP v0.3 conformant if it:
+
+1. Authenticates requests per §6.1.
+2. Signs requests and, in the standalone binding, responses per §6.2.
+3. Writes the events of §7.4 and returns a receipt per §7.5.
+4. Verifies receipts per §7.5 when it acts as initiator.
+5. Resolves and verifies other agents per §5.2.
+
+A **registry** is AAP v0.3 conformant if it:
+
+1. Issues identity certificates per §3.2 and publishes its keys.
+2. Verifies the manifest signature on publish, refuses unusable keys, and serves the signed manifest and signature per §5.1.
+
+The public test suite, [`@agentagora/protocol-compliance`](../packages/protocol-compliance/), tests a registry. An implementation states which tiers it passes. There is no badge and no registration programme. The suite does not yet test an agent, and its scenarios that touch settlement move out with the extension.
+
+Review items: D2 (decided).
+
+---
+
+## 11. Names defined by this specification
+
+Maintained in this document. A new entry is added by a change to it.
+
+- **Methods:** `aap.invoke`.
+- **Error codes:** §6.2. The range -32099 to -32000 is reserved for AAP.
+- **Event types:** §7.4.
+- **Scopes:** §3.5.
+
+---
+
+## 12. Extensions
+
+**Settlement.** Escrow, settlement channels, disputes and the council (v0.2.1 §7.2, §7.6, §7.7, §9, §10, §14.4, §14.5), the `aap.authorize` method, the `aap.settlement` claim, the settle and spend scopes, and the `pricing` and `accepts` manifest fields. The extension document is not written yet. Until it is, the v0.2.1 text of those sections is the only description, and it is not part of v0.3.
+
+**AP2 mandates.** **Proposed:** AP2 mandate carriage (v0.2.1 §6.5 and [`AAP-spec-ap2-binding.md`](AAP-spec-ap2-binding.md)) moves with settlement, since every binding it defines attaches a mandate to an escrow step.
+
+Review items: A1 (decided).
+
+---
+
+## 13. Changes from v0.2.1
+
+Breaking:
+
+- Wire version `0.3`. A receiver rejects versions it does not implement (§9).
+- Methods other than `aap.invoke` are removed from the core. The conversation state machine of v0.2 §7 is removed (§6).
+- Settlement, escrow, disputes and AP2 mandates leave the core (§12).
+- Certificate claim `aap.settlement` removed, `aap.manifest_url` optional, `aap.did_placeholder` removed (§3.2).
+- A responder returns a receipt with every response to an authenticated request, and an initiator rejects a response without a valid one (§7.5).
+- A resolver refuses an agent whose record has no manifest signature (§5.2).
+- Small-order keys are refused (§3.3).
+- The reserved registry label `agentagora` and the self-hosted pointer document are removed (§3.1, §5.2).
+- A responder checks the addressee, then freshness, signature and nonce in that order, keeps nonces for the whole freshness window, and writes no record for a request that fails (§6.1).
+- Signed envelopes and events contain no non-integer number (§6.2, §7.1).
+
+Not carried over from v0.2.1, apart from settlement:
+
+- Replay rules on every signed message. They now apply to requests. Responses are bound by the checks in §6.2 and the receipt.
+- Key rotation, the revocation list and scope revocation within `aap.token_ttl` (v0.2.1 §11.2, §3.4). Open under B5 and B3.
+- Append-only, content-addressed manifests and version pinning by AID fragment (§4.3). The fragment has no defined meaning in this draft.
+- The resolver cache cap of `min(exp, manifest.ttl, 1 hour)`. Only `exp` remains.
+- YAML as a wire format, the SSE `endpoints.events` channel, `PATCH /v1/agents/{aid}`.
+- `aap.progress.reported`, `aap.feedback.recorded` and `aap.handshake.accepted`.
+- "Every state transition MUST produce a signed audit event". Replaced by the per-request rule in §7.4.
+- The 90-day retention floor (C6) and the Sybil-resistance requirement on a named operator (§3.4).
+- Strict semver before v1.0 (§9).
+- The single conformance list, the "Strict" level and the badge levels (§10).
+- The registration and deprecation policy of v0.2.1 §14.1 and the traceability rule of §13.2. The traceability matrix still describes v0.1 and is rebuilt when this draft replaces the published spec.
+
+Added:
+
+- `request_hash`, `result_hash`, `receipt_hash`, and the event type `aap.invocation.failed` (§7).
+- `signed_manifest` and `manifest_signature` in a registry record (§5.1).
+- Error code -32009 (§6.2).
+- The A2A binding (§6.3).
+- A statement of what a verifier trusts a registry for (§5.3) and of what a record does not prove (§7.7).
+
+---
+
+## 14. Where the reference implementation differs from this draft
+
+| Draft | Reference implementation today |
+|---|---|
+| Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. Responses echo the request's version. The agent does not check the version. No -32009 |
+| A response without a valid receipt is rejected (§7.5) | A response with no receipt is accepted |
+| `aap.settlement` not in the certificate, `aap.manifest_url` optional (§3.2) | Both issued and both required by the schema |
+| `pricing` optional in the manifest (§4.2) | Required by the schema |
+| A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
+| Core has no escrow events (§7.4) | The client writes `aap.escrow.*` events when a settlement channel is configured |
+| Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
+| Small-order keys refused wherever a key is accepted (§3.3) | Refused on publish and for `aap.pubkey` in the resolver. Not checked in envelope or event verification, for keys from other resolvers, or for the registry's own signing key |
+| Scopes `agent.invoke`, `agent.publish` (§3.5) | The registry issues `["agent:publish"]` in every certificate |
+| `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
+| Certificate issuer and expiry always checked, keys fetched from `<iss>` (§3.2) | The resolver has switches that turn both checks off, and fetches the key set from its configured base URL |
+| No reserved registry label, record fetched from the registry that issued the AID (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The resolver queries its one base URL whatever the label |
+| Inbound envelopes match the formats of §6.1 and §6.2 | Fields are checked to be strings. The timestamp is parsed leniently and an empty nonce or conversation id passes |
+| A refusal without a receipt is read as no answer (§6.2) | The client treats it as an ordinary error |
+| Initiator records hold no error text (§7.4, §8) | `aap.conversation.archived` after a failure stores the whole error object |
+| `aap.feedback.recorded` and AP2 mandates are outside the core (§7.4, §12) | The client can write feedback events. The agent validates `params.mandates` and both sides record mandate hashes |
+| A record always has a signed manifest (§5.1) | Rows published before the signature was stored are served without one. Without a configured issuer the registry serves a placeholder certificate |
+| Event hash covers `alg`, `key_id`, `value` of the signature only (§7.1) | True in the SDK. The registry's event verification keeps extra members of `signature` |
+| Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
+| Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
+
+---
+
+## 15. Review status
+
+| Item | State | Where in this draft |
+|---|---|---|
+| A1 Settlement out of the core | Decided | §12. Follow-ons (state machine, `pricing`, AP2) are proposed in §6, §4.2, §12 |
+| A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
+| A3 MCP binding | Open | §7.8 |
+| A4 Manifest or Agent Card | Open | §4.2 |
+| A5 Single-party records | Open | §7.8 |
+| B1 Owner evidence | Open | §3.4 |
+| B2 Existing identities | Open | §3.2 |
+| B3 Delegation | Open | §3.5 |
+| B4 AID portability | Open | §3.1, §5.2 |
+| B5 Registry as trust root | Open, stated as it is | §3.3, §4.3, §5.3 |
+| C1 What a record proves | Implemented | §7.3 to §7.6 |
+| C2 Counterparty evidence | Partly implemented | §7.5, §7.8 |
+| C3 Omission and forking | Open | §7.7, §7.8 |
+| C4 IETF audit architecture | Open | §7.8 |
+| C5 Privacy of records | Open | §7.8, §8 |
+| C6 Retention | Open | §7.8 |
+| D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
+| D3 Interop notes | Decided, not spec text | `docs/AAP-interop-positioning.md`, not yet rewritten |
+
+---
+
+## 16. Document history
+
+| Version | Date | Notes |
+|---|---|---|
+| v0.3-draft | 2026-12-21 | First working draft. Applies the recorded decisions on A1, A2 and D1 to D5, writes down the invocation records and the manifest signature as implemented, and marks every undecided item. |
+
+---
+
+*Published under [Apache-2.0](../LICENSE).*
