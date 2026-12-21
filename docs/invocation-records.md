@@ -126,7 +126,16 @@ handed to a third party on its own.
 A request that is addressed to the responder, fresh and correctly signed is
 authenticated. Every authenticated request ends in exactly one signed record:
 `aap.invocation.completed`, or `aap.invocation.failed` when the responder
-refuses it (unknown capability, invalid input) or the handler fails.
+refuses it (unknown capability, invalid input) or the handler fails. A result
+that cannot be carried in a signed envelope (it holds a non-integer number)
+counts as a handler failure: the responder checks this before it records
+completion, so it never holds a completed record for a result it could not
+send. A handler that returns nothing completes normally; an absent result is
+hashed as `null`.
+
+Records for one conversation are written one at a time, so two requests
+arriving together in the same conversation each get their record and the
+chain stays linked.
 
 ```json
 {
@@ -147,11 +156,14 @@ internal detail.
 
 The failure record is returned as `aap.receipt` in the error response and
 checked like a success receipt, with `error_code` equal to the response's
-`error.code` in place of the `result_hash` check.
+`error.code` in place of the `result_hash` check. A receipt that states no
+outcome is rejected, also when the error response itself carries no code.
 
 A request that fails authentication (wrong addressee, stale timestamp,
 replayed nonce, bad signature) leaves no record. Otherwise anyone could write
-to a responder's log by sending it garbage.
+to a responder's log by sending it garbage. The nonce is checked after the
+signature, so such a request does not add to the responder's nonce store
+either, and cannot use up a nonce the real sender is about to send.
 
 `aap.receipt` and the `aap.invocation.failed` event type are not part of AAP
 v0.2.1. A response without a receipt is accepted, and a
@@ -169,6 +181,17 @@ response to an authenticated request. The spec text belongs to the v0.3 diff.
   started event.
 - **Which runtime did the work.** The event is signed by the key in the
   agent's identity certificate.
+- **That a refusal without a receipt answers the request that was sent.** A
+  responder signs its refusal of an unauthenticated request, and that
+  refusal names the same request id and conversation. Someone on the path
+  can send the responder a copy of a request with a broken signature and
+  pass the signed refusal back in place of the real response. The initiator
+  then sees a refusal for a call that completed. A refusal with a receipt
+  cannot be substituted this way; one without a receipt should be read as
+  "no answer", which is what dropping the response would also produce.
+- **That a conversation has one initiator.** The responder keys its log by
+  `conversation_id`, which the caller chooses. Two callers using the same id
+  write into the same chain. Each record still names its own request.
 
 ## Not done yet
 

@@ -11,11 +11,30 @@ import { type AuditLog, type INVOCATION_FAILED, hashEvent } from "../audit.js";
 import { signAuditEvent } from "../signing.js";
 import { makeId, makeTimestamp } from "./ids.js";
 
+/** Tail of the pending writes for each log, so writes run one at a time. */
+const pending = new WeakMap<AuditLog, Promise<unknown>>();
+
 /**
  * Create a signed event chained off the log's tail and append it.
  * Returns the appended event.
+ *
+ * Writes to one log are queued: reading the tail, signing and appending
+ * must not interleave with another write, or both would chain off the same
+ * event and the second append would be refused.
  */
-export async function writeEvent(
+export function writeEvent(
+  log: AuditLog,
+  options: Parameters<typeof writeEventNow>[1],
+): Promise<AuditEvent> {
+  const run = (pending.get(log) ?? Promise.resolve()).then(
+    () => writeEventNow(log, options),
+    () => writeEventNow(log, options),
+  );
+  pending.set(log, run);
+  return run;
+}
+
+async function writeEventNow(
   log: AuditLog,
   options: {
     type: AuditEventType | typeof INVOCATION_FAILED;

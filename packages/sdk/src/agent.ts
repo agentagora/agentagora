@@ -40,6 +40,8 @@ import type { z } from "zod";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
 import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
+import { canonicalizeForSigning } from "./canonical.js";
+import { AAPError } from "./errors.js";
 import type { RegistryResolver } from "./registry.js";
 import { signEnvelope, verifyEnvelope } from "./signing.js";
 import type { MockTransport, Transport } from "./transport.js";
@@ -184,7 +186,9 @@ export interface NonceTracker {
 }
 
 /** Per AAP-spec §11.1 — nonce uniqueness is enforced per (conversation_id, from).
- *  Old entries are pruned beyond TIMESTAMP_PAST_TOLERANCE_MS so memory stays bounded. */
+ *  An entry is kept for as long as the request it came from could still pass
+ *  the timestamp window: a request dated up to TIMESTAMP_FUTURE_TOLERANCE_MS
+ *  ahead stays acceptable for that much longer than the past tolerance. */
 export class InMemoryNonceTracker implements NonceTracker {
   private seen = new Map<string, number>();
 
@@ -197,7 +201,7 @@ export class InMemoryNonceTracker implements NonceTracker {
   }
 
   private prune(nowMs: number): void {
-    const cutoff = nowMs - TIMESTAMP_PAST_TOLERANCE_MS;
+    const cutoff = nowMs - (TIMESTAMP_PAST_TOLERANCE_MS + TIMESTAMP_FUTURE_TOLERANCE_MS);
     for (const [k, t] of this.seen) {
       if (t < cutoff) this.seen.delete(k);
     }
@@ -207,6 +211,26 @@ export class InMemoryNonceTracker implements NonceTracker {
   _reset(): void {
     this.seen.clear();
   }
+}
+
+/**
+ * The least a request must have for this agent to answer it with a signed
+ * envelope: an `aap` block whose routing fields are strings and whose
+ * signature is an object. Everything else is checked, and refused with a
+ * signed error, inside `handle`.
+ */
+function hasEnvelopeShape(envelope: unknown): envelope is RpcRequestEnvelope {
+  const aap = (envelope as { aap?: Record<string, unknown> } | null)?.aap;
+  if (aap === null || typeof aap !== "object") return false;
+  const sig = aap.signature as Record<string, unknown> | null | undefined;
+  return (
+    ["version", "conversation_id", "timestamp", "nonce", "from", "to"].every(
+      (k) => typeof aap[k] === "string",
+    ) &&
+    sig !== null &&
+    typeof sig === "object" &&
+    ["alg", "key_id", "value"].every((k) => typeof sig[k] === "string")
+  );
 }
 
 class AgentImpl implements Agent {
@@ -292,6 +316,10 @@ class AgentImpl implements Agent {
       } catch {
         return new Response("invalid JSON body", { status: 400 });
       }
+      // Without the `aap` block there is nobody to address a signed error to.
+      if (!hasEnvelopeShape(envelope)) {
+        return new Response("not an AAP request envelope", { status: 400 });
+      }
       const response = await handle(envelope);
       return Response.json(response);
     };
@@ -311,6 +339,9 @@ class AgentImpl implements Agent {
       throw new Error(`agent ${this.aid} is not serving`);
     }
     const { registry, signingKey, signingKeyId } = this.context;
+    if (!hasEnvelopeShape(envelope)) {
+      throw new AAPError(ErrorCodes.InputInvalid, "not an AAP request envelope");
+    }
 
     // 0. Addressee check. The signature covers `aap.to`, so a request signed
     //    for another agent must be refused here; otherwise anyone who can
@@ -350,15 +381,6 @@ class AgentImpl implements Agent {
       );
     }
 
-    // 0b. Nonce uniqueness enforcement (spec §11.1).
-    if (!(await this.nonceTracker.check(envelope, nowMs))) {
-      return await this.errorResponse(
-        envelope,
-        ErrorCodes.Unauthorized,
-        "nonce already seen for this conversation_id + sender (replay rejected)",
-      );
-    }
-
     // 1. Verify caller's signature.
     let senderKey: Uint8Array;
     try {
@@ -376,6 +398,17 @@ class AgentImpl implements Agent {
         envelope,
         ErrorCodes.Unauthorized,
         "envelope signature verification failed",
+      );
+    }
+
+    // 1b. Nonce uniqueness enforcement (spec §11.1). After the signature
+    //     check, so only a request from a known sender can add to the nonce
+    //     store; a replay carries a valid signature and is still caught here.
+    if (!(await this.nonceTracker.check(envelope, nowMs))) {
+      return await this.errorResponse(
+        envelope,
+        ErrorCodes.Unauthorized,
+        "nonce already seen for this conversation_id + sender (replay rejected)",
       );
     }
 
@@ -399,8 +432,13 @@ class AgentImpl implements Agent {
     const params = envelope.params as
       | { capability?: string; input?: unknown; mandates?: unknown }
       | undefined;
-    const capName = params?.capability;
-    const cap = capName ? this.options.capabilities[capName] : undefined;
+    // Own properties only, and only a string: `"constructor"` or `["ping"]`
+    // must not resolve to something callable-looking.
+    const capName = typeof params?.capability === "string" ? params.capability : undefined;
+    const cap =
+      capName !== undefined && Object.hasOwn(this.options.capabilities, capName)
+        ? this.options.capabilities[capName]
+        : undefined;
     if (!cap) {
       return await fail(ErrorCodes.InputInvalid, `unknown capability: ${capName ?? "(missing)"}`);
     }
@@ -471,6 +509,21 @@ class AgentImpl implements Agent {
       });
     }
 
+    // The result has to fit in a signed envelope (no non-integer numbers, no
+    // values JSON cannot carry). Find that out before recording completion:
+    // a `completed` record followed by a response that cannot be signed
+    // would leave this agent holding proof of a result nobody received.
+    let resultHash: string;
+    try {
+      canonicalizeForSigning({ result: outputResult.data });
+      resultHash = hashResult(outputResult.data);
+    } catch (e) {
+      return await fail(
+        ErrorCodes.Internal,
+        `handler output cannot be carried in a signed envelope: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+
     // Audit: invocation completed. The request and result digests make this
     // event a statement of what was asked and what was returned.
     const receipt = await writeEvent(log, {
@@ -481,7 +534,7 @@ class AgentImpl implements Agent {
       data: {
         capability: capName,
         request_hash: requestHash,
-        result_hash: hashResult(outputResult.data),
+        result_hash: resultHash,
       },
     });
 
@@ -521,10 +574,20 @@ class AgentImpl implements Agent {
       throw new Error(`agent ${this.aid} is not serving`);
     }
     const { signingKey, signingKeyId } = this.context;
+    // Error detail is a courtesy. If it cannot be signed (schema issues can
+    // quote a non-integer bound), send the error without it.
+    let detail = data;
+    if (detail) {
+      try {
+        canonicalizeForSigning(detail);
+      } catch {
+        detail = undefined;
+      }
+    }
     const response: RpcErrorResponseEnvelope & { aap: { receipt?: AuditEvent } } = {
       jsonrpc: "2.0",
       id: request.id,
-      error: data ? { code, message, data } : { code, message },
+      error: detail ? { code, message, data: detail } : { code, message },
       aap: {
         // Echo the requester's wire version (v0.1 peers reject "0.2").
         version: request.aap.version,
