@@ -11,13 +11,7 @@
  * (in-memory).
  */
 
-import {
-  Ap2,
-  type AuditEvent,
-  type MandatesBlock,
-  type RpcRequestEnvelope,
-  type RpcResponseEnvelope,
-} from "@agentagora/protocol";
+import type { AuditEvent, RpcRequestEnvelope, RpcResponseEnvelope } from "@agentagora/protocol";
 import { sha256 } from "@noble/hashes/sha256";
 import { canonicalizeForSigning, canonicalizeJson } from "./canonical.js";
 
@@ -35,21 +29,6 @@ export function hashEvent(event: AuditEvent): string {
   // `signature` after signing cannot change the hash of a valid event.
   cloned.signature = { alg: cloned.signature.alg, key_id: cloned.signature.key_id, value: "" };
   const bytes = canonicalizeForSigning(cloned);
-  const digest = sha256(bytes);
-  return `sha256:${toHex(digest)}`;
-}
-
-/**
- * Hash an AP2 mandate's canonical bytes (v0.2). Recorded in audit events so
- * the tamper-evident chain proves which mandate authorized which step. Uses
- * RFC 8785 canonicalization WITHOUT the AAP float guard (mandates are opaque
- * third-party payloads whose untyped fields may carry JSON numbers), so a
- * verifier can always recompute the hash from the mandate carried on the
- * wire. Always hash the ORIGINAL wire object, never a schema-parsed copy.
- * See AAP-spec §6.5 / §9.6.
- */
-export function hashMandate(mandate: unknown): string {
-  const bytes = canonicalizeJson(mandate);
   const digest = sha256(bytes);
   return `sha256:${toHex(digest)}`;
 }
@@ -76,24 +55,6 @@ export function hashEnvelope(envelope: RpcRequestEnvelope | RpcResponseEnvelope)
  */
 export function hashResult(result: unknown): string {
   return `sha256:${toHex(sha256(canonicalizeJson(result === undefined ? null : result)))}`;
-}
-
-/**
- * Canonical hashes of whichever AP2 mandates are present, keyed for an audit
- * event's `data` (`intent_mandate_hash`, `cart_mandate_hash`,
- * `payment_mandate_hash`). Shared by the initiator (client) and responder
- * (agent) so both bind the same hashes into their chains.
- */
-export function mandateHashes(mandates: MandatesBlock | undefined): Record<string, string> {
-  if (!mandates) return {};
-  const out: Record<string, string> = {};
-  const intent = mandates[Ap2.MandateKeys.Intent];
-  const cart = mandates[Ap2.MandateKeys.Cart];
-  const payment = mandates[Ap2.MandateKeys.Payment];
-  if (intent) out.intent_mandate_hash = hashMandate(intent);
-  if (cart) out.cart_mandate_hash = hashMandate(cart);
-  if (payment) out.payment_mandate_hash = hashMandate(payment);
-  return out;
 }
 
 function toHex(bytes: Uint8Array): string {

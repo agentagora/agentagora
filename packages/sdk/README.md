@@ -89,9 +89,8 @@ console.log(bob.getAuditLog(conv.id)?.verifyChain()); // true (Bob's chain)
 | `createAgent` / `capability` / `fetchHandler()` | Implemented |
 | `AgentAgoraClient.call` / `callRich` over `HttpTransport` | Implemented (`aap.invoke` only) |
 | `HttpRegistry`, `publishAgent`, `CloudAuditSink` | Implemented |
-| AP2 mandate carriage (hashes bound into the audit chain) | Implemented; the mandates' own VC proofs are not verified |
-| `StripeChannel` (`stripe-fiat` settlement) | Implemented, tested against a mocked Stripe client only |
-| `UsdcBaseChannel`, `X402Channel` | Skeletons; no onchain implementation |
+| Extension points (`CallExtension`, `InvokeExtension`) | Implemented. Used by [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement) |
+| Settlement, payment channels, AP2 mandates | Not in this package: see [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement) |
 
 What this release does not do:
 
@@ -104,7 +103,7 @@ What this release does not do:
 
 Known limits of the audit log today: the invocation events bind digests of the request and the result (see [invocation records](https://github.com/agentagora/agentagora/blob/main/docs/invocation-records.md)), and the initiator receives the responder's signed record as a receipt, and a failed call leaves a signed failure record, but the responder gets no acknowledgement back and nothing detects a party dropping a whole conversation from its own log. These are open items in the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28).
 
-`stripe` is currently a regular dependency. It is loaded only when you construct a Stripe channel. Settlement is planned to move out of the core package in v0.3.
+Payment is not part of the AAP core and not part of this package. Escrow, settlement channels and AP2 mandates are in [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement), which plugs into `CallOptions.extensions` and `AgentOptions.extensions`.
 
 ## Operational caveats
 

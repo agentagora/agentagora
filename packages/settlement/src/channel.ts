@@ -1,14 +1,10 @@
 /**
- * Settlement Channel abstraction and built-in implementations.
+ * The `SettlementChannel` contract: hold funds for one call, then capture
+ * or refund them. Channel ids are listed in `SettlementChannels`
+ * (`constants.ts`). Implementations live in `channels/`.
  *
- * The protocol package defines the canonical channel IDs
- * (`stripe-fiat`, `usdc-base`). This module provides:
- *   - The `SettlementChannel` interface
- *   - StripeChannel (stub; M2)
- *   - UsdcBaseChannel (stub; M5)
- *
- * Settlement specifics never leak into protocol code. Adding a new
- * channel is additive.
+ * Adding a channel is additive: implement this interface and pass the
+ * instance to `SettlementClient`.
  */
 
 export type EscrowState = "funded" | "captured" | "refunded" | "frozen";
@@ -44,17 +40,3 @@ export interface SettlementChannel {
   refund(escrow: EscrowHandle, amount?: string): Promise<string>;
   status(escrow: EscrowHandle): Promise<EscrowStatus>;
 }
-
-export {
-  type StripeChannelFromKeyOptions,
-  type StripeChannelOptions,
-  type StripeLike,
-  StripeChannel,
-  cloudPayeeAccountResolver,
-  createStripeChannelFromKey,
-  stripeChannelFromEnv,
-} from "./stripe.js";
-export { UsdcBaseChannel } from "./usdc-base.js";
-export type { UsdcBaseChannelOptions } from "./usdc-base.js";
-export { X402Channel } from "./x402.js";
-export type { X402ChannelOptions } from "./x402.js";

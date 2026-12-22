@@ -239,8 +239,9 @@ a key file and re-running will be rejected with 403 (that's the TOFU pin
 working; reset the local D1 row to rotate).
 
 With `STRIPE_SECRET_KEY` exported (test mode), the client also calls Bob's
-**paid** `fortune` capability with `options.pay` — escrow → capture on
-Stripe, with `escrow.funded` / `escrow.captured` events in the audit chain.
+**paid** `fortune` capability through `SettlementClient` from
+`@agentagora/settlement` — escrow → capture on Stripe, with `escrow.funded` /
+`escrow.captured` events in the audit chain.
 Without it, the paid call is skipped and the demo stays free-only.
 
 ## Step 8 — Start the marketing site (optional, for catalog rendering)

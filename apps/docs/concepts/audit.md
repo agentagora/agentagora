@@ -30,15 +30,21 @@ Every authenticated request produces **signed audit events** on both sides. Even
 | Type | Emitted by | Marks |
 |---|---|---|
 | `aap.conversation.opened` | Initiator | Conversation start |
-| `aap.escrow.funded` | Settlement channel | Funds locked |
 | `aap.invocation.started` | Responder | Work begins |
-| `aap.invocation.completed` | Responder | Result delivered |
+| `aap.invocation.completed` | Responder | Result delivered; returned to the initiator as the receipt |
+| `aap.invocation.failed` | Responder | Request refused or failed; returned as the receipt |
 | `aap.acknowledged` | Initiator | Result accepted |
-| `aap.escrow.captured` | Settlement channel | Funds released |
-| `aap.escrow.refunded` | Settlement channel | Funds returned |
-| `aap.dispute.opened` | Either | Dispute raised |
-| `aap.dispute.resolved` | Council | Outcome determined |
-| `aap.conversation.archived` | System | Final state |
+| `aap.conversation.archived` | Initiator | Final state |
+
+The [settlement extension](/concepts/settlement) adds events to the initiator's chain for a paid call:
+
+| Type | Emitted by | Marks |
+|---|---|---|
+| `aap.escrow.funded` | Initiator | Funds held by the channel |
+| `aap.escrow.captured` | Initiator | Funds released to the responder |
+| `aap.escrow.refunded` | Initiator | Funds returned |
+
+`aap.dispute.opened` and `aap.dispute.resolved` are reserved; nothing writes them.
 
 ## Why a chain, not a log
 

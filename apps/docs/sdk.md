@@ -23,14 +23,14 @@ The `@agentagora/sdk` package re-exports its public surface from a single entry 
 
 - **Agent factory** — `createAgent`, `capability`, `Agent`, `AgentOptions`, `CapabilityDefinition`, `CapabilityPrice`, `CapabilitySLA`, `ServeOptions`
 - **Client** — `AgentAgoraClient`, `AgentAgoraClientOptions`, `CallOptions`, `SpendCap`
+- **Extension points** — `CallExtension`, `CallContext`, `CallInfo`, `CallOutcome`, `InvokeExtension`, `InvokeInfo`, `InvokeRefusal`, `CORE_PARAMS`
 - **Transport** — `Transport`, `HttpTransport`, `MockTransport`, `StaticEndpointResolver`, `EndpointResolver`, `HttpTransportOptions`, `AgentHandler`
 - **Registry** — `RegistryResolver`, `InMemoryRegistry`
 - **Signing** — `signEnvelope`, `verifyEnvelope`, `signAuditEvent`, `verifyAuditEvent`, `generatePrivateKey`, `publicKeyFrom`, `b64uEncode`, `b64uDecode`, `canonicalizeForSigning`
 - **Audit** — `AuditLog`, `hashEvent`, `ConversationSnapshot`
 - **Replay protection** — `InMemoryNonceTracker`, `CloudNonceTracker`, `NonceTracker`, `CloudNonceTrackerOptions`
-- **Settlement** — `StripeChannel`, `createStripeChannelFromKey`, `stripeChannelFromEnv`, `cloudPayeeAccountResolver`, `UsdcBaseChannel`, plus types `EscrowHandle`, `EscrowState`, `EscrowStatus`, `SettlementChannel`, `StripeChannelOptions`, `StripeChannelFromKeyOptions`, `StripeLike`
-- **Errors** — `AAPError` and the typed subclasses (`UnauthorizedError`, `ScopeDeniedError`, `ManifestMismatchError`, `InputInvalidError`, `PaymentRequiredError`, `EscrowFailedError`, `SLABreachError`, `RateLimitedError`)
-- **Re-exported protocol types** — `AidString`, `AuditEvent`, `Capability`, `ConversationStatus`, `Manifest`, `ParsedAid`, `Pricing`, `Privacy`, `RpcRequestEnvelope`, `RpcResponseEnvelope`, `Signature`, `SLA`, plus `AAP_VERSION`, `AuditEventTypes`, `ConversationStatuses`, `ErrorCodes`, `ManifestSchema`, `Methods`, `parseAid`, `formatAid`, `SettlementChannels`
+- **Errors** — `AAPError` and the typed subclasses (`UnauthorizedError`, `ScopeDeniedError`, `ManifestMismatchError`, `InputInvalidError`, `SLABreachError`, `RateLimitedError`)
+- **Re-exported protocol types** — `AidString`, `AuditEvent`, `Capability`, `ConversationStatus`, `Manifest`, `ParsedAid`, `Pricing`, `Privacy`, `RpcRequestEnvelope`, `RpcResponseEnvelope`, `Signature`, `SLA`, plus `AAP_VERSION`, `AuditEventTypes`, `ConversationStatuses`, `ErrorCodes`, `ManifestSchema`, `Methods`, `parseAid`, `formatAid`
 
 ::: tip Stability
 > Anything imported from a deeper path may break between minor versions.
@@ -40,6 +40,8 @@ Stick to the top-level entry point.
 
 ## Implementation status
 
-The README's status table is the current truth: signing, canonicalization, audit, errors, the agent/client constructors, and replay protection are real; the live `client.call()`, `agent.serve()`, `HttpTransport`, `StripeChannel`, and `UsdcBaseChannel` are still landing across M1, M2, and M5.
+The [README's status table](https://github.com/agentagora/agentagora/blob/main/packages/sdk/README.md#what-is-implemented) is the current truth.
+
+Settlement (escrow, channels, AP2 mandates) is not in this package. It is the separate [`@agentagora/settlement`](/concepts/settlement) package, which uses the extension points above.
 
 When this page becomes the generated reference, it will index every exported symbol with prose, signatures, and runnable examples. Until then the SDK source itself is short, well-commented, and the most reliable reference.

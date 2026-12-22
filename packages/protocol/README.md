@@ -12,7 +12,7 @@ This package defines, in TypeScript, every shape that crosses the wire in AAP:
 - **Audit Event** — chained, signed log records
 - **Conversation** — status values a conversation snapshot reports (no state machine: the v0.3 draft removes it)
 - **Errors** — wire codes ↔ typed identifiers
-- **Constants** — protocol version, method names, settlement channel IDs
+- **Constants** — protocol version, method names, audit event types (settlement channel ids and AP2 constants are in `@agentagora/settlement`)
 
 It is consumed by `@agentagora/sdk`, the Cloud Platform, and the Dashboard. Other-language SDKs (e.g., the Python SDK) generate their types from the JSON Schemas this package emits.
 

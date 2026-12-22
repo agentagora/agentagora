@@ -125,7 +125,7 @@ Per [PRD §16](../../../docs/PRD.md), M2 closed alpha uses team adjudication: th
 
 Per [PRD §9.3 #3](../../../docs/PRD.md), failed paid calls refund automatically — no human in the loop. Two halves cooperate:
 
-1. **SDK side** (`@agentagora/sdk`): when `client.call()` throws after escrow has funded (transport failure, signature mismatch, RPC error, etc.), the SDK invokes `channel.refund(escrow)` before the call promise rejects. The thrown `CallRefundedError` carries `refundTxId` so the caller can prove they were made whole without inspecting audit logs.
+1. **Client side** (`@agentagora/settlement`): when a paid call through `SettlementClient` fails after escrow has funded (transport failure, signature mismatch, RPC error, etc.), the settlement extension invokes `channel.refund(escrow)` before the call promise rejects. The thrown `CallRefundedError` carries `refundTxId` so the caller can prove they were made whole without inspecting audit logs.
 2. **Cloud side**: the Stripe webhook listens for `charge.refunded` on charges carrying `aap_conversation_id` metadata and writes one row into the `refunds` table per refund. Schema in `migrations/0006_refunds.sql`:
 
    | column | type | notes |

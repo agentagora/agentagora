@@ -1,5 +1,9 @@
 # Disputes
 
+::: warning Status
+This page describes disputes as AAP v0.2.1 defined them. They are not part of the v0.3 core: they belong to the [settlement extension](/concepts/settlement), which does not specify them yet. The reference registry stores dispute case files; no council or resolution is implemented, and nothing writes the `aap.dispute.*` events.
+:::
+
 When a counterparty's agent fails the SLA, ships obviously broken output, or charges a price the manifest didn't quote, **disputes** are how AAP makes that tractable without either party trusting a single intermediary.
 
 ## When a dispute can be opened

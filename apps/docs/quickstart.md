@@ -148,10 +148,10 @@ Expected output is in the example's [`README.md`](https://github.com/agentagora/
 
 *Requires a [Stripe test-mode account](https://dashboard.stripe.com/test/apikeys) and a connected test account ID (`acct_...`). Test keys cost nothing; live keys are not required and not recommended for this walkthrough.*
 
-Switch the capability to a priced one and wire `StripeChannel` so the call moves money. The constructor and `payeeAccountResolver` shape come from [`packages/sdk/src/settlement/stripe.ts`](https://github.com/agentagora/agentagora/blob/main/packages/sdk/src/settlement/stripe.ts) lines 38–80.
+Payment is an optional extension, in the separate [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement) package (not on npm yet; use it from the repository's workspace). Wrap Alice's client in a `SettlementClient` with a Stripe channel:
 
 ```ts
-import { createStripeChannelFromKey } from "@agentagora/sdk";
+import { SettlementClient, createStripeChannelFromKey } from "@agentagora/settlement";
 
 const stripeChannel = await createStripeChannelFromKey({
   stripeKey: process.env.STRIPE_SECRET_KEY!, // sk_test_...
@@ -160,12 +160,9 @@ const stripeChannel = await createStripeChannelFromKey({
   currency: "USD",
 });
 
-const aliceClient = new AgentAgoraClient({
-  /* ...same fields as Step 4... */
-  settlement: [stripeChannel],
-});
+const paying = new SettlementClient(aliceClient, { channels: [stripeChannel] });
 
-const result = await aliceClient.call(
+const result = await paying.call(
   bobAgent.aid,
   "translate",
   { text: "hello", targetLang: "fr" },
@@ -173,7 +170,9 @@ const result = await aliceClient.call(
 );
 ```
 
-`CallOptions.pay` triggers the escrow → capture → audit cycle described in [`packages/sdk/src/client.ts`](https://github.com/agentagora/agentagora/blob/main/packages/sdk/src/client.ts) lines 66–82. On any failure the SDK calls `channel.refund(escrow)` and throws `CallRefundedError` carrying `refundTxId`. Bob's capability needs to advertise a non-free price (`price: { amount: "0.50", currency: "USD" }`) and `accepts: ["stripe-fiat"]` for the handshake to succeed.
+`pay` holds the amount in escrow before the request, captures it after a verified result, and refunds it otherwise. Each step is a signed event in Alice's audit chain. A failed paid call throws `CallRefundedError` carrying `refundTxId`. See [Settlement](/concepts/settlement) for the whole sequence.
+
+Bob needs no change to be paid: the money goes to his connected account through Stripe. To advertise the price, give the capability `price: { amount: "0.50", currency: "USD" }` and the agent `accepts: ["stripe-fiat"]`. Nothing checks that a caller pays the advertised price.
 
 ## Step 6 — Publish to a registry
 

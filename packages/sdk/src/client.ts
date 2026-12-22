@@ -5,7 +5,6 @@
  *   - Owner OIDC token
  *   - Agent signing key(s)
  *   - Registry pointer
- *   - Configured settlement channels
  *   - Local audit directory
  */
 
@@ -18,7 +17,6 @@ import {
   type ConversationStatus,
   ConversationStatuses,
   ErrorCodes,
-  type MandatesBlock,
   Methods,
   type RpcErrorResponseEnvelope,
   RpcErrorResponseEnvelopeSchema,
@@ -30,19 +28,18 @@ import {
 } from "@agentagora/protocol";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
-import {
-  AuditLog,
-  INVOCATION_FAILED,
-  hashEnvelope,
-  hashEvent,
-  hashResult,
-  mandateHashes,
-} from "./audit.js";
+import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashEvent, hashResult } from "./audit.js";
 import { HttpRegistry, type ResolvedAgent } from "./cloud.js";
 import type { ConversationSnapshot } from "./conversation.js";
-import { AAPError, CallRefundedError, VersionUnsupportedError } from "./errors.js";
+import { AAPError, VersionUnsupportedError } from "./errors.js";
+import {
+  CORE_PARAMS,
+  type CallContext,
+  type CallExtension,
+  type CallInfo,
+  type CallOutcome,
+} from "./extension.js";
 import type { RegistryResolver } from "./registry.js";
-import type { EscrowHandle, SettlementChannel } from "./settlement/index.js";
 import { signEnvelope, verifyAuditEvent, verifyEnvelope } from "./signing.js";
 import type { Transport } from "./transport.js";
 
@@ -78,8 +75,6 @@ export interface AgentAgoraClientOptions {
   signingKey?: Uint8Array;
   /** Stable identifier for the signing key. Required if `signingKey` set. */
   signingKeyId?: string;
-  /** Pre-configured settlement channels. */
-  settlement?: SettlementChannel[];
   /**
    * Not implemented in this release: ignored. Audit logs are kept in
    * memory only; persist `getAuditLog(id).events` yourself.
@@ -101,21 +96,6 @@ export interface CallOptions {
   /** Not implemented in this release: ignored. See `HttpTransportOptions.timeoutMs`. */
   timeoutMs?: number;
   /**
-   * If set, escrow funds via a configured SettlementChannel before
-   * invoking. On a successful response, capture is called; on failure,
-   * a refund is issued. Either way, audit events
-   * (`aap.escrow.funded` / `.captured` / `.refunded`) are written.
-   */
-  pay?: {
-    amount: string;
-    currency: string;
-    /**
-     * Restrict to a specific channel id (e.g., "stripe-fiat").
-     * If omitted, the first configured SettlementChannel is used.
-     */
-    channel?: string;
-  };
-  /**
    * Never called. AAP defines no progress message: v0.2's `aap.progress`
    * was never implemented and the v0.3 draft removes it (§6).
    *
@@ -123,14 +103,10 @@ export interface CallOptions {
    */
   onProgress?: (progress: { percent: number; message: string }) => void;
   /**
-   * Optional AP2 mandates (v0.2) carried as the payment-authorization
-   * payload. Attached to `params.mandates`; their canonical hashes are
-   * recorded in the audit chain (intent/cart on conversation open, payment
-   * on escrow funding) so a verifier can prove which mandate authorized
-   * which step. The responder validates them and binds the hashes into its
-   * own audit log. See AAP-spec §6.5.
+   * Protocol extensions taking part in this call, such as settlement from
+   * `@agentagora/settlement`. See `CallExtension`.
    */
-  mandates?: MandatesBlock;
+  extensions?: readonly CallExtension[];
 }
 
 export class AgentAgoraClient {
@@ -199,22 +175,6 @@ export class AgentAgoraClient {
     if (snapshot.error) {
       const failure = AAPError.fromRpc(snapshot.error);
       failure.conversationId = snapshot.id;
-      // Paid call that returned an RPC error — escrow has already been
-      // refunded inside callRich(). Surface the refund metadata so the
-      // caller sees auto_refund happened without inspecting the audit
-      // log.
-      const refundData = extractRefundContext(snapshot);
-      if (refundData) {
-        const refunded = new CallRefundedError({
-          cause: failure,
-          escrowId: refundData.escrowId,
-          channelId: refundData.channelId,
-          refundTxId: refundData.refundTxId,
-          refundError: refundData.refundError,
-        });
-        refunded.conversationId = snapshot.id;
-        throw refunded;
-      }
       throw failure;
     }
     return snapshot.result as T;
@@ -249,7 +209,8 @@ export class AgentAgoraClient {
       throw new Error("AgentAgoraClient.call: `signingKey` and `signingKeyId` are required");
     }
     if (!fromAid) throw new Error("AgentAgoraClient.call: `fromAid` is required");
-    // Before any escrow: a responder refuses an envelope with a malformed AID.
+    // Before anything is written: a responder refuses an envelope with a
+    // malformed AID.
     for (const [label, value] of [
       ["fromAid", fromAid],
       ["aid", aid],
@@ -261,96 +222,95 @@ export class AgentAgoraClient {
       }
     }
 
-    // Resolve settlement channel (optional — only when options.pay set).
-    let channel: SettlementChannel | undefined;
-    if (options.pay) {
-      const wantedId = options.pay.channel;
-      const candidates = this.options.settlement ?? [];
-      channel = wantedId ? candidates.find((c) => c.id === wantedId) : candidates[0];
-      if (!channel) {
-        throw new Error(
-          `AgentAgoraClient.call: options.pay set but no SettlementChannel configured${
-            wantedId ? ` matching id ${JSON.stringify(wantedId)}` : ""
-          }`,
-        );
+    const extensions = options.extensions ?? [];
+    const conversationId = makeId("conv_");
+    const requestId = makeId("req_");
+    const info: CallInfo = {
+      conversationId,
+      initiator: fromAid,
+      responder: aid,
+      capability: capabilityName,
+    };
+
+    // Extensions contribute request members and opening data before anything
+    // is written, so a refusal here leaves no chain behind.
+    const extraParams: Record<string, unknown> = {};
+    const openedData: Record<string, unknown> = {};
+    for (const extension of extensions) {
+      const prepared = extension.prepare?.(info);
+      for (const [key, value] of Object.entries(prepared?.params ?? {})) {
+        if ((CORE_PARAMS as readonly string[]).includes(key) || Object.hasOwn(extraParams, key)) {
+          throw new Error(
+            `AgentAgoraClient.call: extension params member ${JSON.stringify(key)} is already set`,
+          );
+        }
+        extraParams[key] = value;
+      }
+      for (const [key, value] of Object.entries(prepared?.opened ?? {})) {
+        // Two extensions writing one member would leave a record that does not
+        // say what either of them meant.
+        if (Object.hasOwn(openedData, key)) {
+          throw new Error(
+            `AgentAgoraClient.call: extension opened member ${JSON.stringify(key)} is already set`,
+          );
+        }
+        openedData[key] = value;
       }
     }
 
-    const conversationId = makeId("conv_");
-    const requestId = makeId("req_");
     const log = new AuditLog(conversationId);
     this.auditLogs.set(conversationId, log);
     const startedAt = new Date();
-
-    // Audit: conversation opened. Bind ALL mandate hashes here so every
-    // mandate the initiator sends is bound into its chain regardless of
-    // whether escrow is used (a PaymentMandate without options.pay — e.g.
-    // escrow-less settlement — must still be provable/repudiable later).
-    const hashes = mandateHashes(options.mandates);
-    await writeEvent(log, {
-      type: AuditEventTypes.ConversationOpened,
-      actorAid: fromAid,
-      privateKey: signingKey,
-      keyId: signingKeyId,
-      data: {
-        responder: aid,
-        capability: capabilityName,
-        ...hashes,
-      },
-    });
-
-    // Optional escrow funding — happens before invoke.
-    let escrowHandle: EscrowHandle | undefined;
-    if (channel && options.pay) {
-      escrowHandle = await channel.escrow({
-        payerAid: fromAid,
-        payeeAid: aid,
-        amount: options.pay.amount,
-        currency: options.pay.currency,
-        conversationId,
-      });
-      await writeEvent(log, {
-        type: AuditEventTypes.EscrowFunded,
+    const record = (type: string, data: Record<string, unknown>) =>
+      writeEvent(log, {
+        type,
         actorAid: fromAid,
         privateKey: signingKey,
         keyId: signingKeyId,
-        data: {
-          channelId: channel.id,
-          escrowId: escrowHandle.escrowId,
-          amount: options.pay.amount,
-          currency: options.pay.currency,
-          ...(hashes.payment_mandate_hash
-            ? { payment_mandate_hash: hashes.payment_mandate_hash }
-            : {}),
-        },
+        data,
       });
-    }
+    // Extensions write their own event types, and only while the call is open.
+    let closed = false;
+    const ctx: CallContext = {
+      ...info,
+      record: (type, data) => {
+        if (CORE_EVENT_TYPES.has(type)) {
+          return Promise.reject(
+            new Error(`AgentAgoraClient.call: an extension may not write ${type} events`),
+          );
+        }
+        if (closed) {
+          return Promise.reject(new Error("AgentAgoraClient.call: the call's chain is closed"));
+        }
+        return record(type, data);
+      },
+    };
 
-    // From this point forward, any thrown error must trigger a refund
-    // if escrow has been funded. Wrap the rest of the flow in a guard
-    // that consults `escrowSettled` so we never double-refund (RPC-error
-    // path refunds explicitly inside the try; transport / signature /
-    // unexpected throws refund in the catch).
-    let escrowSettled = false;
+    // The core members come last: an extension cannot overwrite them.
+    await record(AuditEventTypes.ConversationOpened, {
+      ...openedData,
+      responder: aid,
+      capability: capabilityName,
+    });
+
     // Digest of a request that was sent and has no valid answer yet.
     let unanswered: string | undefined;
     try {
+      for (const extension of extensions) await extension.beforeSend?.(ctx);
+
       // Build, sign, send the request.
+      const extended = Object.keys(extraParams).length > 0;
       const request: RpcRequestEnvelope = {
         jsonrpc: "2.0",
         id: requestId,
         method: Methods.Invoke,
-        params: {
-          capability: capabilityName,
-          input,
-          ...(options.mandates ? { mandates: options.mandates } : {}),
-        },
+        params: { ...extraParams, capability: capabilityName, input },
         aap: {
           // Emit the lowest wire version the message needs: plain invokes
           // stay "0.1" so unupgraded peers (whose validators pin the version
-          // literal) keep accepting our traffic; only mandate-bearing
-          // requests are stamped with the v0.2 wire version they require.
-          version: options.mandates ? AAP_VERSION : "0.1",
+          // literal) keep accepting our traffic; a request that carries
+          // extension members is stamped with the current version.
+          version: extended ? AAP_VERSION : "0.1",
           conversation_id: conversationId,
           timestamp: makeTimestamp(),
           nonce: makeId(),
@@ -452,63 +412,31 @@ export class AgentAgoraClient {
         receipt = sent;
         // Audit: acknowledged. Only on success — failure paths do not
         // emit ack because the initiator hasn't accepted any work.
-        await writeEvent(log, {
-          type: AuditEventTypes.Acknowledged,
-          actorAid: fromAid,
-          privateKey: signingKey,
-          keyId: signingKeyId,
-          // The same two digests the responder records on completion, so
-          // the two chains can be compared event against event.
-          data: {
-            responder: aid,
-            request_hash: requestHash,
-            result_hash: resultHash,
-            receipt_hash: hashEvent(receipt),
-          },
+        // The same two digests the responder records on completion, so the
+        // two chains can be compared event against event.
+        await record(AuditEventTypes.Acknowledged, {
+          responder: aid,
+          request_hash: requestHash,
+          result_hash: resultHash,
+          receipt_hash: hashEvent(receipt),
         });
       }
 
       unanswered = undefined;
 
-      // Settle the escrow based on outcome.
-      let snapshotRefund: RefundContext | undefined;
-      if (channel && escrowHandle) {
-        if (snapshotError) {
-          snapshotRefund = await refundEscrow(
-            channel,
-            escrowHandle,
-            log,
-            fromAid,
-            signingKey,
-            signingKeyId,
-          );
-          escrowSettled = true;
-        } else {
-          const captureTxId = await channel.capture(escrowHandle);
-          escrowSettled = true;
-          // Once captured, the conversation is settled, not just archived.
-          status = ConversationStatuses.Settled;
-          await writeEvent(log, {
-            type: AuditEventTypes.EscrowCaptured,
-            actorAid: fromAid,
-            privateKey: signingKey,
-            keyId: signingKeyId,
-            data: {
-              channelId: channel.id,
-              escrowId: escrowHandle.escrowId,
-              captureTxId,
-            },
-          });
-        }
+      const outcome: CallOutcome = snapshotError
+        ? { ok: false, error: snapshotError, receipt }
+        : { ok: true, result, receipt };
+      for (const extension of extensions) {
+        const changed = await extension.afterOutcome?.(ctx, outcome);
+        if (changed?.status) status = changed.status;
       }
 
       // Audit: conversation archived (always, regardless of outcome).
-      await writeEvent(log, {
-        type: AuditEventTypes.ConversationArchived,
-        actorAid: fromAid,
-        privateKey: signingKey,
-        keyId: signingKeyId,
-        data: snapshotError
+      closed = true;
+      await record(
+        AuditEventTypes.ConversationArchived,
+        snapshotError
           ? {
               status,
               error: snapshotError,
@@ -517,7 +445,7 @@ export class AgentAgoraClient {
               receipt_hash: hashEvent(receipt),
             }
           : { status },
-      });
+      );
 
       return {
         id: conversationId,
@@ -527,38 +455,22 @@ export class AgentAgoraClient {
         status,
         startedAt,
         endedAt: new Date(),
-        priceAmount: options.pay?.amount,
-        currency: options.pay?.currency,
-        channel: channel?.id,
         result,
         error: snapshotError,
         audit: log,
         receipt,
-        ...(snapshotRefund ? { refund: refundContextToSnapshot(snapshotRefund) } : {}),
       } as ConversationSnapshot;
     } catch (caught) {
       let err: unknown = caught;
-      // Pre-RPC-result failure: transport blew up, response signature
-      // didn't verify, or any unexpected throw between escrow.funded
-      // and capture/refund. We still owe the payer their money.
-      if (channel && escrowHandle && !escrowSettled) {
-        const refund = await refundEscrow(
-          channel,
-          escrowHandle,
-          log,
-          fromAid,
-          signingKey,
-          signingKeyId,
-        );
-        escrowSettled = true;
-        const cause = err instanceof Error ? err : new Error(String(err));
-        err = new CallRefundedError({
-          cause,
-          escrowId: escrowHandle.escrowId,
-          channelId: channel.id,
-          refundTxId: refund.refundTxId,
-          refundError: refund.refundError,
-        });
+      // Extensions undo what they started (a settlement extension refunds),
+      // and may replace the error with one that says so.
+      for (const extension of extensions) {
+        try {
+          const replaced = await extension.onAbort?.(ctx, err);
+          if (replaced !== undefined) err = replaced;
+        } catch {
+          // The error of the call matters more than a failed cleanup.
+        }
       }
       for (const e of [caught, err]) {
         if (!(e instanceof AAPError)) continue;
@@ -567,21 +479,16 @@ export class AgentAgoraClient {
       }
       try {
         // Close the chain. With a request out and nothing valid back, say so.
-        await writeEvent(log, {
-          type: AuditEventTypes.ConversationArchived,
-          actorAid: fromAid,
-          privateKey: signingKey,
-          keyId: signingKeyId,
-          data: {
-            status: ConversationStatuses.Cancelled,
-            ...(unanswered !== undefined
-              ? {
-                  unconfirmed: true,
-                  request_hash: unanswered,
-                  ...(caught instanceof AAPError ? { error_code: caught.code } : {}),
-                }
-              : {}),
-          },
+        closed = true;
+        await record(AuditEventTypes.ConversationArchived, {
+          status: ConversationStatuses.Cancelled,
+          ...(unanswered !== undefined
+            ? {
+                unconfirmed: true,
+                request_hash: unanswered,
+                ...(caught instanceof AAPError ? { error_code: caught.code } : {}),
+              }
+            : {}),
         });
       } catch {
         // The error of the call matters more than the missing closing event.
@@ -692,88 +599,11 @@ export class AgentAgoraClient {
   }
 }
 
-interface RefundContext {
-  readonly channelId: string;
-  readonly escrowId: string;
-  readonly refundTxId: string | undefined;
-  readonly refundError: Error | undefined;
-}
-
-/**
- * Issue a refund against a funded escrow and append the matching
- * audit event. Idempotence is the caller's responsibility — they
- * gate this behind their own "already settled?" flag.
- *
- * If the refund call itself throws, we log it, attach the failure
- * to the returned context, and emit the audit event with
- * `refundError` so disputes can see the platform tried.
- *
- * Never re-throws — the original call error must win.
- */
-async function refundEscrow(
-  channel: SettlementChannel,
-  escrow: EscrowHandle,
-  log: AuditLog,
-  actorAid: string,
-  privateKey: Uint8Array,
-  keyId: string,
-): Promise<RefundContext> {
-  let refundTxId: string | undefined;
-  let refundError: Error | undefined;
-  try {
-    refundTxId = await channel.refund(escrow);
-  } catch (err) {
-    refundError = err instanceof Error ? err : new Error(String(err));
-    console.error(
-      "[AgentAgoraClient] auto-refund failed",
-      { channelId: channel.id, escrowId: escrow.escrowId },
-      refundError,
-    );
-  }
-  await writeEvent(log, {
-    type: AuditEventTypes.EscrowRefunded,
-    actorAid,
-    privateKey,
-    keyId,
-    data: {
-      channelId: channel.id,
-      escrowId: escrow.escrowId,
-      ...(refundTxId !== undefined ? { refundTxId } : {}),
-      ...(refundError !== undefined ? { refundError: refundError.message } : {}),
-    },
-  });
-  return {
-    channelId: channel.id,
-    escrowId: escrow.escrowId,
-    refundTxId,
-    refundError,
-  };
-}
-
-function extractRefundContext(snapshot: ConversationSnapshot): RefundContext | undefined {
-  const r = snapshot.refund;
-  if (!r) return undefined;
-  return {
-    channelId: r.channelId,
-    escrowId: r.escrowId,
-    refundTxId: r.refundTxId,
-    refundError: r.refundError ? new Error(r.refundError) : undefined,
-  };
-}
-
-function refundContextToSnapshot(ctx: RefundContext): {
-  channelId: string;
-  escrowId: string;
-  refundTxId: string | undefined;
-  refundError: string | undefined;
-} {
-  return {
-    channelId: ctx.channelId,
-    escrowId: ctx.escrowId,
-    refundTxId: ctx.refundTxId,
-    refundError: ctx.refundError?.message,
-  };
-}
+/** Event types the core writes. An extension may not write them. */
+const CORE_EVENT_TYPES: ReadonlySet<string> = new Set<string>([
+  ...Object.values(AuditEventTypes),
+  INVOCATION_FAILED,
+]);
 
 /**
  * A failure of the transport or the resolver after a request went out. Always

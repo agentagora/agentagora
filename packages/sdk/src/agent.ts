@@ -28,8 +28,6 @@ import {
   type AuditEvent,
   AuditEventTypes,
   ErrorCodes,
-  type MandatesBlock,
-  MandatesBlockSchema,
   Methods,
   type Privacy,
   type RpcErrorResponseEnvelope,
@@ -42,9 +40,10 @@ import {
 import type { z } from "zod";
 import { writeEvent } from "./_internal/audit-events.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
-import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashResult, mandateHashes } from "./audit.js";
+import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashResult } from "./audit.js";
 import { canonicalizeForSigning } from "./canonical.js";
 import { AAPError, VERSION_UNSUPPORTED } from "./errors.js";
+import type { InvokeExtension, InvokeRefusal } from "./extension.js";
 import type { RegistryResolver } from "./registry.js";
 import { signEnvelope, verifyEnvelope } from "./signing.js";
 import type { MockTransport, Transport } from "./transport.js";
@@ -95,6 +94,12 @@ export interface AgentOptions {
   homepage?: string;
   contact?: string;
   capabilities: Record<string, CapabilityDefinition<z.ZodTypeAny, z.ZodTypeAny>>;
+  /**
+   * Protocol extensions that inspect each authenticated request, such as
+   * AP2 mandates from `@agentagora/settlement`. See `InvokeExtension`.
+   * Request `params` members that no extension handles are ignored.
+   */
+  extensions?: readonly InvokeExtension[];
 }
 
 export interface ServeOptions {
@@ -471,7 +476,7 @@ class AgentImpl implements Agent {
 
     // 3. Locate capability.
     const params = envelope.params as
-      | { capability?: string; input?: unknown; mandates?: unknown }
+      | ({ capability?: string; input?: unknown } & Record<string, unknown>)
       | undefined;
     // Own properties only, and only a string: `"constructor"` or `["ping"]`
     // must not resolve to something callable-looking.
@@ -492,34 +497,77 @@ class AgentImpl implements Agent {
       });
     }
 
-    // 4b. Validate AP2 mandates if carried (v0.2). Malformed mandates are a
-    //     client error; their proofs (typically ES256) are verified separately
-    //     from the EdDSA envelope signature — see AAP-spec §6.5.
-    //     IMPORTANT: validate against the schema but hash the ORIGINAL wire
-    //     object — Zod parsing re-shapes the copy, and both parties must bind
-    //     the same bytes the initiator hashed.
-    let mandateHashData: Record<string, string> = {};
-    if (params?.mandates !== undefined) {
-      const parsed = MandatesBlockSchema.safeParse(params.mandates);
-      if (!parsed.success) {
-        return await fail(ErrorCodes.InputInvalid, "mandates failed schema validation", {
-          issues: parsed.error.issues,
+    // 4b. Extensions. Each may refuse the request or add data to the started
+    //     event. They see `params` as received, so anything they hash is
+    //     hashed over the bytes the initiator signed.
+    let extensionData: Record<string, unknown> = {};
+    for (const extension of this.options.extensions ?? []) {
+      let verdict: unknown;
+      try {
+        verdict = await extension.inspect(params ?? {}, {
+          conversationId: envelope.aap.conversation_id,
+          from: envelope.aap.from,
+          capability: capName as string,
+          requestHash,
+        });
+      } catch (e) {
+        return await fail(ErrorCodes.Internal, describeError(e));
+      }
+      // Whatever an extension returns, the request still ends in one signed
+      // record: anything malformed becomes a -32099 failure.
+      if (verdict === undefined || verdict === null) continue;
+      if (typeof verdict !== "object" || Array.isArray(verdict)) {
+        return await fail(ErrorCodes.Internal, "extension returned a malformed verdict");
+      }
+      if ("refuse" in verdict) {
+        const refusal = (verdict as { refuse: unknown }).refuse as Partial<InvokeRefusal> | null;
+        // A refusal goes out in a signed response, so it must fit one.
+        if (
+          typeof refusal !== "object" ||
+          refusal === null ||
+          !Number.isInteger(refusal.code) ||
+          typeof refusal.message !== "string"
+        ) {
+          return await fail(ErrorCodes.Internal, "extension returned a malformed refusal");
+        }
+        return await fail(refusal.code as number, refusal.message, refusal.data);
+      }
+      const started = (verdict as { started?: unknown }).started;
+      if (started === undefined) continue;
+      if (typeof started !== "object" || started === null || Array.isArray(started)) {
+        return await fail(ErrorCodes.Internal, "extension returned malformed started data");
+      }
+      for (const [key, value] of Object.entries(started)) {
+        if (Object.hasOwn(extensionData, key)) {
+          return await fail(ErrorCodes.Internal, `extension started member ${key} is already set`);
+        }
+        // A plain own member, even for a key such as "__proto__".
+        Object.defineProperty(extensionData, key, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
         });
       }
-      try {
-        mandateHashData = mandateHashes(params.mandates as MandatesBlock);
-      } catch (e) {
-        // Unhashable mandate content (e.g. unsupported value types) is a
-        // client error, not a server crash.
-        return await fail(
-          ErrorCodes.InputInvalid,
-          `mandates could not be canonicalized: ${describeError(e)}`,
-        );
-      }
+    }
+    // The started event is signed: data that cannot be signed would leave the
+    // request without a record.
+    try {
+      // Through JSON first: the event is verified from its JSON form, so a
+      // value whose toJSON() differs from itself must be caught here.
+      const asSent = JSON.parse(JSON.stringify(extensionData)) as Record<string, unknown>;
+      canonicalizeForSigning(asSent);
+      extensionData = asSent;
+    } catch (e) {
+      return await fail(
+        ErrorCodes.Internal,
+        `extension data cannot be signed: ${describeError(e)}`,
+      );
     }
 
-    // Audit: invocation started. Bind the request and any mandate hashes
-    // into the chain, so the record states which signed request it is about.
+    // Audit: invocation started. Bind the request into the chain, so the
+    // record states which signed request it is about. The core members come
+    // last: an extension cannot overwrite them.
     const log = this.logFor(envelope.aap.conversation_id);
     await writeEvent(log, {
       type: AuditEventTypes.InvocationStarted,
@@ -527,10 +575,10 @@ class AgentImpl implements Agent {
       privateKey: signingKey,
       keyId: signingKeyId,
       data: {
+        ...extensionData,
         capability: capName,
         from: envelope.aap.from,
         request_hash: requestHash,
-        ...mandateHashData,
       },
     });
 

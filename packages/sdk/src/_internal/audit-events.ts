@@ -6,8 +6,8 @@
  * via `client.callRich()` / `agent.getAuditLog()` instead.
  */
 
-import type { AuditEvent, AuditEventType } from "@agentagora/protocol";
-import { type AuditLog, type INVOCATION_FAILED, hashEvent } from "../audit.js";
+import type { AuditEvent } from "@agentagora/protocol";
+import { type AuditLog, hashEvent } from "../audit.js";
 import { signAuditEvent } from "../signing.js";
 import { makeId, makeTimestamp } from "./ids.js";
 
@@ -37,7 +37,8 @@ export function writeEvent(
 async function writeEventNow(
   log: AuditLog,
   options: {
-    type: AuditEventType | typeof INVOCATION_FAILED;
+    /** Core types come from `AuditEventTypes`; extensions name their own. */
+    type: string;
     actorAid: string;
     privateKey: Uint8Array;
     keyId: string;

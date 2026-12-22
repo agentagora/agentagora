@@ -168,6 +168,9 @@ importers:
       '@agentagora/sdk':
         specifier: workspace:*
         version: link:../../../packages/sdk
+      '@agentagora/settlement':
+        specifier: workspace:*
+        version: link:../../../packages/settlement
       '@hono/node-server':
         specifier: ^1.13.7
         version: 1.19.14(hono@4.12.21)
@@ -321,9 +324,6 @@ importers:
       jose:
         specifier: ^5.9.6
         version: 5.10.0
-      stripe:
-        specifier: ^17.5.0
-        version: 17.7.0
       zod:
         specifier: ^3.23.8
         version: 3.25.76
@@ -331,6 +331,31 @@ importers:
       '@hono/node-server':
         specifier: ^1.13.7
         version: 1.19.14(hono@4.12.21)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.12.2
+      tsup:
+        specifier: ^8.5.1
+        version: 8.5.1(jiti@1.21.7)(postcss@8.5.13)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.8.4)
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.9
+        version: 2.1.9(@types/node@24.12.2)
+
+  packages/settlement:
+    dependencies:
+      stripe:
+        specifier: ^17.5.0
+        version: 17.7.0
+      zod:
+        specifier: ^3.23.8
+        version: 3.25.76
+    devDependencies:
+      '@agentagora/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       '@types/node':
         specifier: ^24.0.0
         version: 24.12.2

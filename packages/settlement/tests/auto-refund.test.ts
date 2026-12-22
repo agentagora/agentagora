@@ -19,19 +19,22 @@
  *      attached as `refundError` for ops.
  */
 
-import { ConversationStatuses } from "@agentagora/protocol";
-import { describe, expect, it, vi } from "vitest";
 import {
   AAPError,
   AgentAgoraClient,
+  ConversationStatuses,
+  InMemoryRegistry,
+  MockTransport,
+  generatePrivateKey,
+  publicKeyFrom,
+} from "@agentagora/sdk";
+import { describe, expect, it, vi } from "vitest";
+import {
   CallRefundedError,
   type EscrowHandle,
   type EscrowStatus,
-  InMemoryRegistry,
-  MockTransport,
   type SettlementChannel,
-  generatePrivateKey,
-  publicKeyFrom,
+  SettlementClient,
 } from "../src/index.js";
 import { makeTwoAgentRig } from "./_fixtures.js";
 
@@ -128,10 +131,10 @@ describe("auto-refund — RPC error path", () => {
       { pay: { amount: "0.50", currency: "USD" } },
     );
     expect(conv.status).toBe(ConversationStatuses.Cancelled);
-    expect(conv.refund).toBeDefined();
-    expect(conv.refund?.refundTxId).toMatch(/^refund_tx_esc_/);
-    expect(conv.refund?.refundError).toBeUndefined();
-    expect(conv.refund?.channelId).toBe("stub-fiat");
+    expect(conv.payment?.refund).toBeDefined();
+    expect(conv.payment?.refund?.refundTxId).toMatch(/^refund_tx_esc_/);
+    expect(conv.payment?.refund?.refundError).toBeUndefined();
+    expect(conv.payment?.channelId).toBe("stub-fiat");
     expect(channel.refundCalls).toBe(1);
   });
 });
@@ -155,15 +158,17 @@ describe("auto-refund — transport throw path", () => {
     // registered" when none exists, exactly the shape of a transport
     // failure we want to model.
 
-    const aliceClient = new AgentAgoraClient({
-      token: "test",
-      transport,
-      registryResolver: registry,
-      fromAid: aliceAid,
-      signingKey: aliceKey,
-      signingKeyId: `${aliceAid}#k1`,
-      settlement: [channel],
-    });
+    const aliceClient = new SettlementClient(
+      new AgentAgoraClient({
+        token: "test",
+        transport,
+        registryResolver: registry,
+        fromAid: aliceAid,
+        signingKey: aliceKey,
+        signingKeyId: `${aliceAid}#k1`,
+      }),
+      { channels: [channel] },
+    );
 
     let caught: unknown;
     try {

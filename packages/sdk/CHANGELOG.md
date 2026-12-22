@@ -6,6 +6,29 @@ The SDK is the canonical reference implementation of AAP for clients (agents cal
 
 ---
 
+## [Unreleased]
+
+### Removed: settlement moves to `@agentagora/settlement`
+
+Settlement leaves the AAP core ([issue 28](https://github.com/agentagora/agentagora/issues/28), decision A1). Everything below now lives in [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement), which plugs into the extension points added here.
+
+- `AgentAgoraClientOptions.settlement`, and the `pay` and `mandates` call options. Use `SettlementClient` from `@agentagora/settlement`.
+- `ConversationSnapshot.priceAmount`, `currency`, `channel` and `refund`, and the `ConversationRefund` type. A paid call's snapshot from `SettlementClient` has `payment`.
+- `StripeChannel`, `createStripeChannelFromKey`, `stripeChannelFromEnv`, `cloudPayeeAccountResolver`, `UsdcBaseChannel`, `X402Channel` and the `SettlementChannel`, `EscrowHandle`, `EscrowState`, `EscrowStatus` types.
+- `CallRefundedError`, `PaymentRequiredError`, `EscrowFailedError`. `AAPError.fromRpc` returns a plain `AAPError` for -32005 and -32006; `settlementErrorFromRpc` in the settlement package maps them.
+- `hashMandate`, `mandateHashes`, and the re-exports of the AP2 mandate schemas and types, `Ap2` and `SettlementChannels`.
+- The responder no longer validates `params.mandates` by itself. Add `acceptMandates()` from the settlement package to `extensions`; without it, `params.mandates` is ignored and no mandate digests are recorded.
+- The `stripe` dependency.
+
+### Added
+
+- **Extension points.** `CallOptions.extensions` takes `CallExtension`s, which can add `params` members and data to `aap.conversation.opened`, write events into the initiator's chain, set the final status and replace the error of a failed call. `AgentOptions.extensions` takes `InvokeExtension`s, which inspect each authenticated request and can add data to `aap.invocation.started` or refuse it. Neither can change `capability`, `input`, the core members of the core events, or how responses and receipts are checked. `CORE_PARAMS` lists the `params` members reserved to the core. Two extensions may not set the same `params` or event member, an extension may not write core event types or write after the chain is archived, and a malformed `InvokeExtension` result ends in a signed -32099 failure, so every authenticated request still ends in one record.
+- A request that carries extension `params` members is stamped with the current wire version (`0.2`); a plain request stays `0.1`, as before.
+
+### Changed
+
+- A call whose extension fails before the request is sent (for example, a channel that cannot fund the escrow) now closes the initiator's chain with `aap.conversation.archived` (`cancelled`).
+
 ## [0.3.0] — 2026-07-02 — Cloud connectivity (the MVP loop)
 
 No wire-protocol change (`@agentagora/protocol` stays 0.2.0). This release adds the connective tissue between a local agent and a registry/control plane, closing the "publish → discover → call → audit-in-the-dashboard" product loop that previously required mocks and hand-wired keys.

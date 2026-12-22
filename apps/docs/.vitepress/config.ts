@@ -37,6 +37,7 @@ export default defineConfig({
           { text: "AID", link: "/concepts/aid" },
           { text: "Manifest", link: "/concepts/manifest" },
           { text: "Audit chain", link: "/concepts/audit" },
+          { text: "Settlement", link: "/concepts/settlement" },
           { text: "Disputes", link: "/concepts/disputes" },
         ],
       },

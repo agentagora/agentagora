@@ -540,9 +540,11 @@ Maintained in this document. A new entry is added by a change to it.
 
 ## 12. Extensions
 
-**Settlement.** Escrow, settlement channels, disputes and the council (v0.2.1 §7.2, §7.6, §7.7, §9, §10, §14.4, §14.5), the `aap.authorize` method, the `aap.settlement` claim, the settle and spend scopes, and the `pricing` and `accepts` manifest fields. The extension document is not written yet. Until it is, the v0.2.1 text of those sections is the only description, and it is not part of v0.3.
+**Settlement.** Escrow, settlement channels, disputes and the council (v0.2.1 §7.2, §7.6, §7.7, §9, §10, §14.4, §14.5), the settle and spend scopes, and the `pricing` and `accepts` manifest fields. The `aap.authorize` method and the `aap.settlement` claim are removed. The extension is described in [`AAP-ext-settlement.md`](AAP-ext-settlement.md), a working draft that writes down what the reference implementation, `@agentagora/settlement`, does. It does not yet specify disputes or the council; for those the v0.2.1 text is the only description, and it is not part of v0.3.
 
-**AP2 mandates.** **Decided (A1):** AP2 mandate carriage (v0.2.1 §6.5 and [`AAP-spec-ap2-binding.md`](AAP-spec-ap2-binding.md)) moves with settlement, since every binding it defines attaches a mandate to an escrow step.
+**AP2 mandates.** **Decided (A1):** AP2 mandate carriage (v0.2.1 §6.5 and [`AAP-spec-ap2-binding.md`](AAP-spec-ap2-binding.md)) moves with settlement, since every binding it defines attaches a mandate to an escrow step. Carriage in `aap.invoke` is described in [`AAP-ext-settlement.md`](AAP-ext-settlement.md) §4.
+
+**Open.** What a responder does with a `params` member it does not know. The reference responder ignores it, which is how a core responder handles `params.mandates`.
 
 Review items: A1 (decided).
 
@@ -593,14 +595,13 @@ Added:
 |---|---|
 | Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. The agent accepts both, echoes the request's version, and refuses any other with -32009. The code is defined in the SDK and not in `@agentagora/protocol` |
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
-| Core has no escrow events (§7.4) | The client writes `aap.escrow.*` events when a settlement channel is configured |
 | Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
 | Scopes `agent.invoke`, `agent.publish` (§3.5) | The registry issues `["agent:publish"]` in every certificate |
 | `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
 | Certificate issuer and expiry always checked, keys fetched from `<iss>` (§3.2) | The resolver has switches that turn both checks off, and fetches the key set from its configured base URL |
 | No reserved registry label, record fetched from the registry that issued the AID (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The resolver queries its one base URL whatever the label |
 | Initiator records hold no error text (§7.4, §8) | `aap.conversation.archived` after a failure stores the whole error object |
-| `aap.feedback.recorded` and AP2 mandates are outside the core (§7.4, §12) | The client can write feedback events. The agent validates `params.mandates` and both sides record mandate hashes |
+| `aap.feedback.recorded` is outside the core (§7.4) | The client can write feedback events |
 | A record always has a signed manifest (§5.1) | Rows published before the signature was stored are served without one. Without a configured issuer the registry serves a placeholder certificate |
 | Event hash covers `alg`, `key_id`, `value` of the signature only (§7.1) | True in the SDK. The registry's event verification keeps extra members of `signature` |
 | Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
@@ -613,7 +614,7 @@ Added:
 
 | Item | State | Where in this draft |
 |---|---|---|
-| A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). The first three are implemented; settlement and AP2 code is still in the core packages (§14) |
+| A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). All four are implemented. Settlement and AP2 carriage live in `@agentagora/settlement`, except the `pricing` and `accepts` manifest fields (§14) |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
 | A3 MCP binding | Open | §7.8 |
 | A4 Manifest or Agent Card | Open | §4.2 |
@@ -639,6 +640,7 @@ Added:
 | Version | Date | Notes |
 |---|---|---|
 | v0.3-draft | 2026-12-21 | First working draft. Applies the recorded decisions on A1, A2 and D1 to D5, writes down the invocation records and the manifest signature as implemented, and marks every undecided item. |
+| v0.3-draft | 2026-12-22 | §12 points to the settlement extension draft. Open item on unknown `params` members. §14 rows on escrow events and mandates removed. |
 
 ---
 

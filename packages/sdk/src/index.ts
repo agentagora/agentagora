@@ -10,7 +10,8 @@
  *   - AgentAgoraClient         — call other agents
  *   - signEnvelope / verifyEnvelope — low-level signing primitives
  *   - AuditLog                 — local-first signed audit trail
- *   - SettlementChannel        — pluggable settlement (Stripe / USDC)
+ *   - CallExtension / InvokeExtension — hooks for protocol extensions
+ *     such as settlement (`@agentagora/settlement`)
  *   - AAPError + subclasses    — typed error hierarchy
  *
  * Anything imported from a deeper path may break between minor versions.
@@ -32,17 +33,12 @@ export {
   INVOCATION_FAILED,
   hashEnvelope,
   hashEvent,
-  hashMandate,
   hashResult,
-  mandateHashes,
 } from "./audit.js";
 export {
   AAPError,
-  CallRefundedError,
-  EscrowFailedError,
   InputInvalidError,
   ManifestMismatchError,
-  PaymentRequiredError,
   RateLimitedError,
   VERSION_UNSUPPORTED,
   VersionUnsupportedError,
@@ -91,39 +87,26 @@ export type {
 } from "./agent.js";
 export { CloudNonceTracker } from "./cloud-nonce-tracker.js";
 export type { CloudNonceTrackerOptions } from "./cloud-nonce-tracker.js";
-export type { ConversationRefund, ConversationSnapshot } from "./conversation.js";
-export {
-  cloudPayeeAccountResolver,
-  createStripeChannelFromKey,
-  StripeChannel,
-  stripeChannelFromEnv,
-  UsdcBaseChannel,
-  X402Channel,
-} from "./settlement/index.js";
+export type { ConversationSnapshot } from "./conversation.js";
+export { CORE_PARAMS } from "./extension.js";
 export type {
-  EscrowHandle,
-  EscrowState,
-  EscrowStatus,
-  SettlementChannel,
-  StripeChannelFromKeyOptions,
-  StripeChannelOptions,
-  StripeLike,
-  UsdcBaseChannelOptions,
-  X402ChannelOptions,
-} from "./settlement/index.js";
+  CallContext,
+  CallExtension,
+  CallInfo,
+  CallOutcome,
+  InvokeExtension,
+  InvokeInfo,
+  InvokeRefusal,
+} from "./extension.js";
 
 // Re-export the protocol types so users only need one import.
 export type {
   AidString,
   AuditEvent,
   Capability,
-  CartMandate,
   ConversationStatus,
-  IntentMandate,
-  MandatesBlock,
   Manifest,
   ParsedAid,
-  PaymentMandate,
   Pricing,
   Privacy,
   RpcRequestEnvelope,
@@ -133,18 +116,12 @@ export type {
 } from "@agentagora/protocol";
 export {
   AAP_VERSION,
-  Ap2,
   AuditEventTypes,
-  CartMandateSchema,
   ConversationStatuses,
   ErrorCodes,
-  IntentMandateSchema,
-  MandatesBlockSchema,
   ManifestSchema,
   Methods,
   parseAid,
   formatAid,
-  PaymentMandateSchema,
-  SettlementChannels,
   SUPPORTED_AAP_VERSIONS,
 } from "@agentagora/protocol";
