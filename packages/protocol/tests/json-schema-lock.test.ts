@@ -41,8 +41,6 @@ import {
   IdentityCertificateClaimsSchema,
   ManifestMetadataSchema,
   ManifestSchema,
-  PricingModelSchema,
-  PricingSchema,
   PrivacySchema,
   RpcErrorResponseEnvelopeSchema,
   RpcErrorSchema,
@@ -164,14 +162,6 @@ describe("@agentagora/protocol JSON Schema wire-shape lock", () => {
 
   it("EndpointsSchema (transport endpoints declaration)", () => {
     expect(render(EndpointsSchema, "Endpoints")).toMatchSnapshot();
-  });
-
-  it("PricingSchema (per-capability pricing block)", () => {
-    expect(render(PricingSchema, "Pricing")).toMatchSnapshot();
-  });
-
-  it("PricingModelSchema (the discriminated-union of pricing flavours)", () => {
-    expect(render(PricingModelSchema, "PricingModel")).toMatchSnapshot();
   });
 
   it("SLASchema (per-capability SLA declaration)", () => {

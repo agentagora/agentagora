@@ -84,6 +84,19 @@ class MyChannel implements SettlementChannel {
 
 Amounts are decimal strings. `capture` and `refund` are each called at most once per escrow. `refund` follows `capture` only when the capture threw, so a channel must accept a refund of an escrow whose capture it rejected.
 
+## Payment terms in a manifest
+
+A capability states its terms with `pricing` and `accepts` (extension draft §5). The core manifest schema keeps them as signed without checking them; this package checks them:
+
+```ts
+import { checkManifestTerms, settlementTerms } from "@agentagora/settlement/terms";
+
+const { pricing, accepts } = settlementTerms(capability); // throws if malformed
+const issues = checkManifestTerms(manifest); // [] when every capability is well formed
+```
+
+`@agentagora/settlement/terms` loads no channel and no payment SDK, so a registry or a UI can import it alone. The reference registry runs `checkManifestTerms` on publish.
+
 ## How it plugs into the SDK
 
 `escrow(channel, pay)` and `carryMandates(mandates)` are `CallExtension`s, and `acceptMandates()` is an `InvokeExtension`. Both interfaces are defined in `@agentagora/sdk`. You can pass the extensions to the core client directly instead of using `SettlementClient`:
@@ -111,7 +124,6 @@ An extension can add request members and event data, write its own events into t
 | Disputes and the council | Not implemented. `aap.dispute.*` event types are reserved |
 | Responder-side payment check | None: a paid capability is not enforced by AAP |
 
-The manifest fields `pricing` and `accepts` belong to this extension but are still defined in `@agentagora/protocol`.
 
 `stripe` is a dependency of this package, loaded only when you construct a Stripe channel with `createStripeChannelFromKey` or `stripeChannelFromEnv`.
 

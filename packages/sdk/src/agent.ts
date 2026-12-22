@@ -8,12 +8,10 @@
  * const codeReview = createAgent({
  *   name: "code-review",
  *   namespace: "acme",
- *   accepts: ["stripe-fiat"],
  *   capabilities: {
  *     review_pull_request: capability({
  *       input: z.object({ repoUrl: z.string(), prNumber: z.number() }),
  *       output: z.object({ comments: z.array(z.string()) }),
- *       price: { amount: "0.50", currency: "USD" },
  *       handler: async ({ repoUrl, prNumber }) => ({ comments: [] }),
  *     }),
  *   },
@@ -48,13 +46,6 @@ import type { RegistryResolver } from "./registry.js";
 import { signEnvelope, verifyEnvelope } from "./signing.js";
 import type { MockTransport, Transport } from "./transport.js";
 
-export interface CapabilityPrice {
-  amount?: string;
-  currency?: string;
-  /** Defaults to "per_call". Use "free" to omit amount/currency. */
-  model?: "per_call" | "per_token" | "negotiated" | "free";
-}
-
 export interface CapabilitySLA {
   p50_ms?: number;
   p99_ms?: number;
@@ -64,7 +55,6 @@ export interface CapabilitySLA {
 export interface CapabilityDefinition<I extends z.ZodTypeAny, O extends z.ZodTypeAny> {
   input: I;
   output: O;
-  price?: CapabilityPrice;
   sla?: CapabilitySLA;
   description?: string;
   handler: (input: z.infer<I>) => Promise<z.infer<O>> | z.infer<O>;
@@ -88,7 +78,6 @@ export interface AgentOptions {
   /** Registry segment of the AID. Defaults to "agentagora". */
   registry?: string;
   description?: string;
-  accepts?: string[];
   privacy?: Partial<Privacy>;
   tags?: string[];
   homepage?: string;

@@ -33,6 +33,7 @@ import {
   SettlementClient,
   cloudPayeeAccountResolver,
   createStripeChannelFromKey,
+  settlementTerms,
 } from "@agentagora/settlement";
 import { CLOUD_URL, loadOrCreateKey, requireOwnerToken, sep } from "./_shared.js";
 
@@ -62,9 +63,7 @@ async function main() {
           name: "noop",
           input_schema: { type: "object" },
           output_schema: { type: "object" },
-          pricing: { model: "free" },
           sla: {},
-          accepts: [],
         },
       ],
       privacy: { data_retention_days: 7, pii_handling: "redact", region_restriction: [] },
@@ -80,7 +79,15 @@ async function main() {
   console.log(`  endpoint: ${bob.endpoint}`);
   console.log(`  pubkey (JWKS-verified cert): ${b64uEncode(bob.pubkey).slice(0, 12)}…`);
   for (const cap of bob.manifest.capabilities) {
-    const p = cap.pricing;
+    // `pricing` is a settlement-extension member; read it through the extension.
+    // A registry that does not check terms may serve malformed ones.
+    let p: ReturnType<typeof settlementTerms>["pricing"];
+    try {
+      p = settlementTerms(cap).pricing;
+    } catch {
+      console.log(`  capability: ${cap.name} (malformed payment terms)`);
+      continue;
+    }
     const price = !p
       ? "no pricing"
       : p.model === "free"

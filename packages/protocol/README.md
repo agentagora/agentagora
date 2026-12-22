@@ -7,7 +7,7 @@
 This package defines, in TypeScript, every shape that crosses the wire in AAP:
 
 - **Identity** — `AID` URI, branded string, parser
-- **Manifest** — capability declarations with pricing, SLA, privacy
+- **Manifest** — capability declarations with SLA and privacy; members an extension defines, such as settlement's `pricing` and `accepts`, are kept as signed
 - **Envelope** — JSON-RPC 2.0 + AAP signed extensions
 - **Audit Event** — chained, signed log records
 - **Conversation** — status values a conversation snapshot reports (no state machine: the v0.3 draft removes it)

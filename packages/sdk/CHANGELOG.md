@@ -19,6 +19,8 @@ Settlement leaves the AAP core ([issue 28](https://github.com/agentagora/agentag
 - `hashMandate`, `mandateHashes`, and the re-exports of the AP2 mandate schemas and types, `Ap2` and `SettlementChannels`.
 - The responder no longer validates `params.mandates` by itself. Add `acceptMandates()` from the settlement package to `extensions`; without it, `params.mandates` is ignored and no mandate digests are recorded.
 - The `stripe` dependency.
+- `CapabilityDefinition.price`, the `CapabilityPrice` type and `AgentOptions.accepts`. Nothing read them: the SDK does not build a manifest. State `pricing` and `accepts` in the manifest you publish.
+- The re-export of the `Pricing` type, which left `@agentagora/protocol`. Import it from `@agentagora/settlement`.
 
 ### Added
 

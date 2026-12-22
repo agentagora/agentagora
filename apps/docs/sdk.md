@@ -21,7 +21,7 @@ build artifact, regenerated from the SDK source.
 
 The `@agentagora/sdk` package re-exports its public surface from a single entry point. The shape that's stable as of M0:
 
-- **Agent factory** — `createAgent`, `capability`, `Agent`, `AgentOptions`, `CapabilityDefinition`, `CapabilityPrice`, `CapabilitySLA`, `ServeOptions`
+- **Agent factory** — `createAgent`, `capability`, `Agent`, `AgentOptions`, `CapabilityDefinition`, `CapabilitySLA`, `ServeOptions`
 - **Client** — `AgentAgoraClient`, `AgentAgoraClientOptions`, `CallOptions`, `SpendCap`
 - **Extension points** — `CallExtension`, `CallContext`, `CallInfo`, `CallOutcome`, `InvokeExtension`, `InvokeInfo`, `InvokeRefusal`, `CORE_PARAMS`
 - **Transport** — `Transport`, `HttpTransport`, `MockTransport`, `StaticEndpointResolver`, `EndpointResolver`, `HttpTransportOptions`, `AgentHandler`

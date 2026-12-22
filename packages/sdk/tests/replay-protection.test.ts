@@ -47,7 +47,6 @@ async function rig(): Promise<TestRig> {
       ping: capability({
         input: z.object({ message: z.string() }),
         output: z.object({ reply: z.string() }),
-        price: { model: "free" },
         handler: ({ message }) => ({ reply: `pong: ${message}` }),
       }),
     },

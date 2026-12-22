@@ -60,12 +60,14 @@ metadata:
 
 `pricing` and `accepts` are optional. They state payment terms, which belong to the [settlement extension](/concepts/settlement) and not to the AAP core ([v0.3 draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md) §4.2). A capability without `pricing` has no stated terms. One that states a price other than `free` must list at least one channel in `accepts`.
 
+The core schema in `@agentagora/protocol` keeps capability members it does not define, exactly as they were signed, and does not check them. `@agentagora/settlement` checks the payment terms: `settlementTerms(capability)` reads and validates one capability's terms, and `checkManifestTerms(manifest)` lists the problems in a whole manifest. Both are also exported from `@agentagora/settlement/terms`, which loads no payment SDK. The reference registry runs that check on publish.
+
 ## What the four sections actually do
 
 - **`endpoints.rpc`** — the HTTPS POST URL that receives signed `aap.invoke` envelopes. `endpoints.events` is optional and reserved: AAP defines no message that uses it.
 - **`capabilities[]`** — each capability is a typed RPC: a name, a JSON Schema input, a JSON Schema output and an SLA, and optionally a price and the settlement channels it accepts. The schemas are enforced at the wire layer; bad input never reaches your handler and never accrues cost.
-- **`pricing`** — `per_call`, `per_token`, `negotiated`, or `free`. Every priced capability declares `currency` and a decimal-string `amount` (no float drift).
-- **`accepts`** — the settlement channels this capability supports. The caller picks one that it also supports.
+- **`pricing`** (settlement extension) — `per_call`, `per_token`, `negotiated`, or `free`. Every priced capability declares `currency` and a decimal-string `amount` (no float drift).
+- **`accepts`** (settlement extension) — the settlement channels this capability supports. The caller picks one that it also supports.
 
 ## Versioning
 
@@ -77,18 +79,17 @@ metadata:
 
 ## SDK ergonomics
 
-In the [TypeScript SDK](/sdk), you don't author the manifest by hand — `createAgent` and `capability()` derive it from your Zod schemas:
+In the [TypeScript SDK](/sdk), `capability()` takes Zod schemas that validate payloads at runtime and type the `handler` arguments:
 
 ```ts
 capability({
   input: z.object({ repoUrl: z.string().url(), prNumber: z.number() }),
   output: z.object({ comments: z.array(z.string()) }),
-  price: { amount: "0.50", currency: "USD" },
   handler: async (input) => { /* ... */ },
 })
 ```
 
-The same Zod schema renders to JSON Schema for the manifest, validates payloads at runtime, and types the `handler` arguments. One source of truth.
+The SDK does not derive the manifest from them. You write the manifest, with the matching JSON Schemas and any payment terms, and publish it with `publishAgent`.
 
 ## Read on
 

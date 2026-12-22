@@ -149,7 +149,7 @@ A capability MAY state payment terms in its manifest:
 - `pricing`: `model` (`per_call`, `per_token`, `negotiated` or `free`) and, for a model other than `free`, `currency` and a decimal-string `amount`.
 - `accepts`: the channel ids the capability takes. A capability that states a price other than `free` MUST list at least one.
 
-These fields belong to this extension (v0.3 draft §4.2). They are still defined and validated in `@agentagora/protocol`, and the reference registry filters search results on `accepts`. Moving them into this extension is the next step of the split.
+These fields belong to this extension (v0.3 draft §4.2). The core manifest schema keeps them as signed and does not check them. `@agentagora/settlement` checks them, and the reference registry, which implements this extension, refuses a manifest whose terms are malformed and filters search results on `accepts`.
 
 Nothing enforces the terms. The reference responder does not check that a call was paid, and the reference initiator pays the amount the caller passes, not the manifest's price.
 
@@ -186,6 +186,7 @@ The reference responder sends neither, because it has no payment check. `Settlem
 | Digests (§4.2) | `hashMandate`, `mandateHashes` |
 | Error codes (§6) | `SettlementErrorCodes`, `PaymentRequiredError`, `EscrowFailedError`, `settlementErrorFromRpc` |
 | Refund wrapper | `CallRefundedError`: the call's error, with `escrowId`, `refundTxId` and `refundError` |
+| Manifest fields (§5) | `settlementTerms(capability)`, `checkManifestTerms(manifest)`, `PricingSchema`, `SettlementTermsSchema`. Also importable from `@agentagora/settlement/terms`, which loads no channel and no payment SDK |
 
 The reference registry's Stripe Connect onboarding, webhook and dispute routes, and the dashboard pages for them, are still part of the registry application. They are not part of either package.
 
@@ -197,7 +198,6 @@ The reference registry's Stripe Connect onboarding, webhook and dispute routes, 
 - **Refund without a verified outcome** (§2.1): who bears the risk when the response is lost.
 - **Unknown `params` members** (§4.3): the core draft should say that a responder ignores them, or that it refuses them.
 - **Mandate proofs** (§4.3): not verified by the reference implementation.
-- **Manifest fields** (§5): `pricing` and `accepts` still live in the core protocol package.
 - **Event member names** (§2.2): mixed camelCase and snake_case.
 - **Disputes** (§6): not specified.
 - **Onchain channels** (§3): `usdc-base` and `x402` are skeletons.
@@ -209,3 +209,4 @@ The reference registry's Stripe Connect onboarding, webhook and dispute routes, 
 | Version | Date | Notes |
 |---|---|---|
 | ext-settlement-draft-1 | 2026-12-22 | First draft. Describes the settlement behaviour of the reference implementation after it moved out of the core packages into `@agentagora/settlement`. |
+| ext-settlement-draft-1 | 2026-12-22 | §5, §7: `pricing` and `accepts` are defined and checked in `@agentagora/settlement`, no longer in the core protocol package. |

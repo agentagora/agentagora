@@ -1,63 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { CapabilitySchema, ManifestSchema, PricingSchema, getCapability } from "../src/manifest.js";
+import { CapabilitySchema, ManifestSchema, getCapability } from "../src/manifest.js";
 
 const baseCap = {
   name: "review_pull_request",
   input_schema: { type: "object" },
   output_schema: { type: "object" },
-  pricing: { model: "per_call" as const, amount: "0.50", currency: "USD" },
-  accepts: ["stripe-fiat"],
 };
 
-describe("PricingSchema", () => {
-  it("paid pricing requires amount and currency", () => {
-    expect(PricingSchema.safeParse({ model: "per_call" }).success).toBe(false);
-  });
-
-  it("free pricing rejects amount", () => {
-    expect(
-      PricingSchema.safeParse({ model: "free", amount: "1.00", currency: "USD" }).success,
-    ).toBe(false);
-  });
-
-  it("free pricing without amount/currency is OK", () => {
-    expect(PricingSchema.safeParse({ model: "free" }).success).toBe(true);
-  });
-
-  it("rejects malformed decimal amounts", () => {
-    expect(
-      PricingSchema.safeParse({ model: "per_call", amount: "0.5.0", currency: "USD" }).success,
-    ).toBe(false);
-  });
-});
-
 describe("CapabilitySchema", () => {
-  it("accepts a basic paid capability", () => {
+  it("accepts a basic capability", () => {
     expect(CapabilitySchema.safeParse(baseCap).success).toBe(true);
   });
 
-  it("paid capability without settlement channel is rejected", () => {
-    const r = CapabilitySchema.safeParse({ ...baseCap, accepts: [] });
-    expect(r.success).toBe(false);
+  it("keeps members it does not define, such as extension terms", () => {
+    const terms = {
+      pricing: { model: "per_call", amount: "0.50", currency: "USD" },
+      accepts: ["stripe-fiat"],
+    };
+    const r = CapabilitySchema.safeParse({ ...baseCap, ...terms });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.pricing).toEqual(terms.pricing);
+      expect(r.data.accepts).toEqual(terms.accepts);
+    }
   });
 
-  it("free capability without settlement channel is OK", () => {
+  it("does not validate extension members", () => {
+    // Settlement terms are checked by @agentagora/settlement, not here.
     const r = CapabilitySchema.safeParse({
       ...baseCap,
-      pricing: { model: "free" },
+      pricing: { model: "per_call" },
       accepts: [],
     });
     expect(r.success).toBe(true);
-  });
-
-  it("a capability without pricing or accepts is valid", () => {
-    const { pricing: _p, accepts: _a, ...bare } = baseCap;
-    const r = CapabilitySchema.safeParse(bare);
-    expect(r.success).toBe(true);
-    if (r.success) {
-      expect(r.data.pricing).toBeUndefined();
-      expect(r.data.accepts).toEqual([]);
-    }
   });
 
   it("rejects capability name with invalid identifier characters", () => {

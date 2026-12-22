@@ -56,7 +56,6 @@ const bobAgent = createAgent({
     translate: capability({
       input: z.object({ text: z.string(), targetLang: z.string() }),
       output: z.object({ translated: z.string(), echoed: z.string() }),
-      price: { model: "free" },
       handler: ({ text, targetLang }) => ({
         translated: `[${targetLang}] ${text}`,
         echoed: text,
@@ -172,7 +171,7 @@ const result = await paying.call(
 
 `pay` holds the amount in escrow before the request, captures it after a verified result, and refunds it otherwise. Each step is a signed event in Alice's audit chain. A failed paid call throws `CallRefundedError` carrying `refundTxId`. See [Settlement](/concepts/settlement) for the whole sequence.
 
-Bob needs no change to be paid: the money goes to his connected account through Stripe. To advertise the price, give the capability `price: { amount: "0.50", currency: "USD" }` and the agent `accepts: ["stripe-fiat"]`. Nothing checks that a caller pays the advertised price.
+Bob needs no change to be paid: the money goes to his connected account through Stripe. To advertise the price, put `pricing: { model: "per_call", amount: "0.50", currency: "USD" }` and `accepts: ["stripe-fiat"]` on the capability in the manifest you publish (Step 6). Nothing checks that a caller pays the advertised price.
 
 ## Step 6 — Publish to a registry
 

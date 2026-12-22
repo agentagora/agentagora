@@ -11,6 +11,7 @@
  */
 
 import { ManifestSchema } from "@agentagora/protocol";
+import { SettlementTermsSchema, checkManifestTerms } from "@agentagora/settlement/terms";
 import { Hono } from "hono";
 import {
   b64uDecode,
@@ -123,6 +124,12 @@ export function createAgentsRouter({ storage, ownerAuth, oidc, rateLimiter }: Ro
       return c.json({ error: "invalid_manifest", issues: parsed.error.issues }, 400);
     }
     const manifest = parsed.data;
+    // The core schema keeps extension members unchecked. This registry
+    // knows the settlement extension, so it refuses malformed terms.
+    const termIssues = checkManifestTerms(manifest);
+    if (termIssues.length > 0) {
+      return c.json({ error: "invalid_manifest", issues: termIssues }, 400);
+    }
 
     const existing = await storage.getAgent(manifest.aid);
     if (existing) {
@@ -326,11 +333,14 @@ function viewAgent(rec: AgentRecord): {
   return {
     aid: rec.manifest.aid,
     description: rec.manifest.description,
-    capabilities: rec.manifest.capabilities.map((cap) => ({
-      name: cap.name,
-      pricing: cap.pricing,
-      accepts: cap.accepts,
-    })),
+    capabilities: rec.manifest.capabilities.map((cap) => {
+      // A row stored before terms were checked here lists no terms rather
+      // than failing the whole listing.
+      const terms = SettlementTermsSchema.safeParse({ pricing: cap.pricing, accepts: cap.accepts });
+      return terms.success
+        ? { name: cap.name, pricing: terms.data.pricing, accepts: terms.data.accepts }
+        : { name: cap.name, pricing: undefined, accepts: [] };
+    }),
     published_at: rec.publishedAt,
   };
 }

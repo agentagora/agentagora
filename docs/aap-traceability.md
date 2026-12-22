@@ -50,7 +50,7 @@ When a spec clause changes, update both `AAP-spec.md` and the matching row here.
 | Spec line | Level | Requirement | Test |
 |---|---|---|---|
 | `AAP-spec.md:192` | MUST | Manifest MUST contain `manifest_version`, `aid`, `endpoints.rpc`, ≥1 `capabilities[]` with `name`, `input_schema`, `output_schema` | `packages/protocol/tests/manifest.test.ts` (Zod) + `tier3-publish.test.ts` (publish-with-known-good-fixture) |
-| `AAP-spec.md:194` | MUST | Capability MUST declare `pricing` and ≥1 `accepts` (or `accepts: []` for free) | `packages/protocol/tests/manifest.test.ts` (cross-field check) |
+| `AAP-spec.md:198` | MUST | Capability MUST declare `pricing` and ≥1 `accepts` (or `accepts: []` for free) | Superseded: the v0.3 draft §4.2 makes `pricing` optional. What remains, a paid capability lists ≥1 channel, is checked in `packages/settlement/tests/terms.test.ts` |
 | `AAP-spec.md:198` | MAY | Capability MAY pin manifest version via AID fragment (`#v2`) | `packages/protocol/tests/identity.test.ts` (fragment parsing) |
 
 ## §5 Discovery

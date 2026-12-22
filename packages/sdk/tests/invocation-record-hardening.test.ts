@@ -130,7 +130,6 @@ describe("one record per authenticated request", () => {
         ratio: {
           input: z.object({}),
           output: z.object({ score: z.number() }),
-          price: { model: "free" },
           handler: () => ({ score: 0.5 }),
         },
       },
@@ -155,7 +154,6 @@ describe("one record per authenticated request", () => {
         bounded: {
           input: z.object({ x: z.number().min(0.5) }),
           output: z.object({}),
-          price: { model: "free" },
           handler: () => ({}),
         },
       },
@@ -173,7 +171,6 @@ describe("one record per authenticated request", () => {
         fire: {
           input: z.object({}),
           output: z.void(),
-          price: { model: "free" },
           handler: () => undefined,
         },
       },
@@ -230,7 +227,6 @@ describe("handlers that throw odd values", () => {
         odd: {
           input: z.object({}),
           output: z.object({}),
-          price: { model: "free" },
           handler: () => {
             throw thrown;
           },

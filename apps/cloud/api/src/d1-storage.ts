@@ -109,7 +109,7 @@ export class D1Storage implements Storage {
         `EXISTS (
           SELECT 1 FROM json_each(manifest, '$.capabilities') c,
                        json_each(c.value, '$.accepts') a
-          WHERE a.value = ?
+          WHERE json_type(c.value, '$.accepts') = 'array' AND a.value = ?
         )`,
       );
       binds.push(filter.accepts);

@@ -171,8 +171,6 @@ async function buildSmokeManifest(): Promise<{
         name: "smoke_probe",
         input_schema: { type: "object" },
         output_schema: { type: "object" },
-        pricing: { model: "free" },
-        accepts: [],
       },
     ],
   };

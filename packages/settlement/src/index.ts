@@ -12,6 +12,8 @@
  *   - carryMandates() / acceptMandates() — AP2 mandates, both sides
  *   - SettlementChannel      — the channel contract, and its implementations
  *   - CallRefundedError, PaymentRequiredError, EscrowFailedError
+ *   - settlementTerms() / checkManifestTerms() — a capability's `pricing`
+ *     and `accepts` (also at @agentagora/settlement/terms)
  */
 
 export {
@@ -40,6 +42,14 @@ export type {
 } from "./client.js";
 export { acceptMandates, carryMandates, hashMandate, mandateHashes } from "./ap2.js";
 export * from "./ap2-schemas.js";
+export {
+  PricingModelSchema,
+  PricingSchema,
+  SettlementTermsSchema,
+  checkManifestTerms,
+  settlementTerms,
+} from "./terms.js";
+export type { Pricing, PricingModel, SettlementTerms } from "./terms.js";
 export type {
   EscrowHandle,
   EscrowState,

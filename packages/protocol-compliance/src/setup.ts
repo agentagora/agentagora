@@ -104,7 +104,6 @@ function buildMinimalManifest(aid: string): Record<string, unknown> {
         description: "Echo capability used by the protocol-compliance suite — no real handler",
         input_schema: { type: "object" },
         output_schema: { type: "object" },
-        pricing: { model: "free" },
       },
     ],
     privacy: {},
