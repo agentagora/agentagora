@@ -115,7 +115,12 @@ export interface CallOptions {
      */
     channel?: string;
   };
-  /** Not implemented in this release: never called (`aap.progress` is not implemented). */
+  /**
+   * Never called. AAP defines no progress message: v0.2's `aap.progress`
+   * was never implemented and the v0.3 draft removes it (§6).
+   *
+   * @deprecated Accepted and ignored. Will be removed.
+   */
   onProgress?: (progress: { percent: number; message: string }) => void;
   /**
    * Optional AP2 mandates (v0.2) carried as the payment-authorization

@@ -464,8 +464,7 @@ class AgentImpl implements Agent {
     const fail = (code: number, message: string, data?: Record<string, unknown>) =>
       this.failedResponse(envelope, requestHash, code, message, data);
 
-    // 2. Method dispatch. v0.1 only supports aap.invoke directly here;
-    //    handshake / progress / acknowledge live in client.callRich (M1 task #6).
+    // 2. Method dispatch. AAP defines only aap.invoke (v0.3 draft §6).
     if (envelope.method !== Methods.Invoke) {
       return await fail(ErrorCodes.InputInvalid, `unsupported method: ${envelope.method}`);
     }

@@ -1,6 +1,6 @@
 # Audit chain
 
-Every state transition in an AAP conversation produces a **signed audit event**. Events form an append-only, hash-linked log per conversation — a tamper-evident record of what the agents did, in what order, on whose authority.
+Every authenticated request produces **signed audit events** on both sides. Events form an append-only, hash-linked log per conversation — a tamper-evident record of what the agents did, in what order, on whose authority.
 
 ## Event envelope
 
@@ -30,10 +30,8 @@ Every state transition in an AAP conversation produces a **signed audit event**.
 | Type | Emitted by | Marks |
 |---|---|---|
 | `aap.conversation.opened` | Initiator | Conversation start |
-| `aap.handshake.accepted` | Responder | Terms agreed |
 | `aap.escrow.funded` | Settlement channel | Funds locked |
 | `aap.invocation.started` | Responder | Work begins |
-| `aap.progress.reported` | Responder | Progress checkpoint |
 | `aap.invocation.completed` | Responder | Result delivered |
 | `aap.acknowledged` | Initiator | Result accepted |
 | `aap.escrow.captured` | Settlement channel | Funds released |

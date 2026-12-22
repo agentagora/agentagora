@@ -55,8 +55,9 @@ export type VcProof = z.infer<typeof VcProofSchema>;
 
 /**
  * IntentMandate — what the user authorized the agent to purchase. Created by
- * the requesting (shopping) agent, confirmed by the user. Carried on
- * `aap.handshake`. `merchants`/`skus` are nullable and omissible per AP2
+ * the requesting (shopping) agent, confirmed by the user. Carried in
+ * `aap.invoke` params (v0.2 also sketched `aap.handshake`, which was never
+ * implemented and is removed). `merchants`/`skus` are nullable and omissible per AP2
  * (`list[str] | None = None`) — absent/null means unconstrained.
  */
 export const IntentMandateSchema = z
@@ -139,8 +140,8 @@ export type CartMandate = z.infer<typeof CartMandateSchema>;
 
 /**
  * PaymentMandate — the payer's authorization to capture, binding the chosen
- * payment method to a cart hash. Gates `capture()`. Carried on
- * `aap.authorize` (or `aap.invoke` params).
+ * payment method to a cart hash. Gates `capture()`. Carried in `aap.invoke`
+ * params (v0.2's optional `aap.authorize` was never implemented and is removed).
  */
 export const PaymentMandateSchema = z
   .object({

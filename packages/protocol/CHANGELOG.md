@@ -12,6 +12,13 @@ The wire-protocol version (`AAP_VERSION` in `src/constants.ts`) and the package'
 
 **`AAP_VERSION` stays `"0.2"`.** These follow decisions recorded on the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28): settlement leaves the core.
 
+### Removed
+
+- `Methods`: every method except `Invoke`. `aap.handshake`, `aap.authorize`, `aap.progress`, `aap.complete`, `aap.acknowledge`, `aap.dispute` and `aap.cancel` were never implemented, and the v0.3 draft defines only `aap.invoke` (§6).
+- `AuditEventTypes.HandshakeAccepted` and `AuditEventTypes.ProgressReported`, the events of two of those methods. Nothing wrote them.
+- `LegalTransitions` and `canTransition`, the v0.2 conversation state machine. `ConversationStatuses` stays: the SDK uses it for a conversation's status.
+- **Compat:** code that imports any of these no longer compiles. Nothing in this repository used them; the API surface test listed `LegalTransitions` and `canTransition` and is updated. Event `type` is an open string on the wire, so stored chains that contain the removed event types still verify.
+
 ### Changed
 
 - `CapabilitySchema.pricing` is optional. A capability without it states no payment terms. A capability that states a price other than `free` must still list a channel in `accepts`.

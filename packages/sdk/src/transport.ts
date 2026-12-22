@@ -6,8 +6,8 @@
  *   - Production uses HttpTransport over fetch
  *   - Future runtimes can plug in (gRPC, WebSocket, etc.)
  *
- * v0.1 only requires request/response. Streaming progress events
- * use a separate `EventTransport` interface added in a later task.
+ * AAP needs only request/response. Long-running and streamed work is
+ * the transport's concern (v0.3 draft §6); AAP defines no progress message.
  */
 
 import type { RpcRequestEnvelope, RpcResponseEnvelope } from "@agentagora/protocol";

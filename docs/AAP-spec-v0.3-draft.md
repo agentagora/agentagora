@@ -613,7 +613,7 @@ Added:
 
 | Item | State | Where in this draft |
 |---|---|---|
-| A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12) |
+| A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). The first three are implemented; settlement and AP2 code is still in the core packages (§14) |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
 | A3 MCP binding | Open | §7.8 |
 | A4 Manifest or Agent Card | Open | §4.2 |

@@ -62,10 +62,10 @@ metadata:
 
 ## What the four sections actually do
 
-- **`endpoints.rpc`** — the HTTPS POST URL that receives signed `aap.invoke` envelopes. `endpoints.events` is the optional SSE channel for `aap.progress`.
+- **`endpoints.rpc`** — the HTTPS POST URL that receives signed `aap.invoke` envelopes. `endpoints.events` is optional and reserved: AAP defines no message that uses it.
 - **`capabilities[]`** — each capability is a typed RPC: a name, a JSON Schema input, a JSON Schema output and an SLA, and optionally a price and the settlement channels it accepts. The schemas are enforced at the wire layer; bad input never reaches your handler and never accrues cost.
 - **`pricing`** — `per_call`, `per_token`, `negotiated`, or `free`. Every priced capability declares `currency` and a decimal-string `amount` (no float drift).
-- **`accepts`** — the settlement channels this capability supports. The handshake picks one from the intersection of caller and responder.
+- **`accepts`** — the settlement channels this capability supports. The caller picks one that it also supports.
 
 ## Versioning
 
