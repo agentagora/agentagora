@@ -37,6 +37,7 @@
  */
 
 import type { Manifest } from "@agentagora/protocol";
+import { SettlementTermsSchema } from "@agentagora/settlement/terms";
 import Link from "next/link";
 import { useState } from "react";
 import { signManifest } from "../../../lib/sign-manifest";
@@ -116,9 +117,12 @@ function fromManifest(m: Manifest): InitialState {
     const fallback = publishDefaults();
     return { ...fallback, aid: m.aid, description: m.description ?? "", rpcUrl: m.endpoints.rpc };
   }
-  const pricingModel: PricingModel = !cap.pricing
+  // Terms the registry accepted parse; anything else seeds as "no terms".
+  const parsed = SettlementTermsSchema.safeParse({ pricing: cap.pricing, accepts: cap.accepts });
+  const terms = parsed.success ? parsed.data : { pricing: undefined, accepts: [] };
+  const pricingModel: PricingModel = !terms.pricing
     ? "none"
-    : cap.pricing.model === "free"
+    : terms.pricing.model === "free"
       ? "free"
       : "per_call";
   return {
@@ -127,9 +131,9 @@ function fromManifest(m: Manifest): InitialState {
     rpcUrl: m.endpoints.rpc,
     capName: cap.name,
     pricingModel,
-    amount: cap.pricing?.amount ?? "0.01",
-    currency: cap.pricing?.currency ?? "USD",
-    accepts: cap.accepts.join(", "),
+    amount: terms.pricing?.amount ?? "0.01",
+    currency: terms.pricing?.currency ?? "USD",
+    accepts: terms.accepts.join(", "),
     multiCapability: m.capabilities.length > 1,
   };
 }

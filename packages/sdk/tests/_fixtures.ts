@@ -74,12 +74,10 @@ export async function makeTwoAgentRig(options: TwoAgentRigOptions = {}): Promise
   const bobAgent = createAgent({
     name: bobName,
     namespace: bobNamespace,
-    accepts: [],
     capabilities: {
       ping: capability({
         input: z.object({ message: z.string() }),
         output: z.object({ reply: z.string(), echoedMessage: z.string() }),
-        price: { model: "free" },
         handler: ({ message }) => ({
           reply: `pong: ${message}`,
           echoedMessage: message,
@@ -88,7 +86,6 @@ export async function makeTwoAgentRig(options: TwoAgentRigOptions = {}): Promise
       crash: capability({
         input: z.object({}),
         output: z.object({ ok: z.boolean() }),
-        price: { model: "free" },
         handler: () => {
           throw new Error("intentional handler failure");
         },

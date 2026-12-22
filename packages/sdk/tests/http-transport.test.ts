@@ -38,12 +38,10 @@ beforeAll(async () => {
   bobAgent = createAgent({
     name: "echo",
     namespace: "bob",
-    accepts: [],
     capabilities: {
       ping: capability({
         input: z.object({ message: z.string() }),
         output: z.object({ reply: z.string() }),
-        price: { model: "free" },
         handler: ({ message }) => ({ reply: `pong: ${message}` }),
       }),
     },

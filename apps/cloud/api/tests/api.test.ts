@@ -156,6 +156,21 @@ describe("POST /v1/agents", () => {
       capabilities: [{ ...validManifest.capabilities[0], accepts: [] }],
     });
     expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; issues: { path: unknown[] }[] };
+    expect(body.error).toBe("invalid_manifest");
+    expect(body.issues[0]?.path).toEqual(["capabilities", 0, "accepts"]);
+  });
+
+  it("keeps capability members it does not know", async () => {
+    const { app } = setup();
+    const manifest = {
+      ...validManifest,
+      capabilities: [{ ...validManifest.capabilities[0], x_example: { tier: "gold" } }],
+    };
+    expect((await postJson(app, "/v1/agents", manifest)).status).toBe(201);
+    const res = await app.request(`/v1/agents/${encodeURIComponent(validManifest.aid)}`);
+    const body = (await res.json()) as { manifest: { capabilities: Record<string, unknown>[] } };
+    expect(body.manifest.capabilities[0]?.x_example).toEqual({ tier: "gold" });
   });
 });
 

@@ -148,7 +148,6 @@ describe("AIDs outside the grammar", () => {
   const ping = capability({
     input: z.object({}),
     output: z.object({}),
-    price: { model: "free" },
     handler: () => ({}),
   });
   const options = { capabilities: { ping } };

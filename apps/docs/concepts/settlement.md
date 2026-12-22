@@ -55,7 +55,7 @@ A channel implements four operations: `escrow`, `capture`, `refund`, `status`. A
 
 ## Manifest fields
 
-A capability's `pricing` and `accepts` state its payment terms. They belong to this extension, but are still defined in `@agentagora/protocol` for now. See [Manifest](/concepts/manifest).
+A capability's `pricing` and `accepts` state its payment terms. They belong to this extension: the core manifest schema keeps them as signed without checking them, and `settlementTerms()` / `checkManifestTerms()` from `@agentagora/settlement/terms` check them. See [Manifest](/concepts/manifest).
 
 ## Disputes
 

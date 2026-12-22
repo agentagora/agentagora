@@ -1,6 +1,6 @@
 /**
  * Capability manifest — the document an agent publishes to declare
- * what it does and with what SLA, and optionally at what price.
+ * what it does and with what SLA.
  *
  * Mirrors AAP-spec section 4.
  */
@@ -8,40 +8,6 @@
 import { z } from "zod";
 import { MANIFEST_VERSION } from "./constants.js";
 import { AidSchema } from "./identity.js";
-
-/** Decimal amounts are encoded as strings (e.g., "0.50") to avoid float
- *  precision issues across language and runtime boundaries. */
-const DecimalString = z
-  .string()
-  .regex(/^\d+(\.\d+)?$/, 'amount must match /^\\d+(\\.\\d+)?$/, e.g. "0.50"');
-
-export const PricingModelSchema = z.enum(["free", "per_call", "per_token", "negotiated"]);
-
-export type PricingModel = z.infer<typeof PricingModelSchema>;
-
-export const PricingSchema = z
-  .object({
-    model: PricingModelSchema,
-    amount: DecimalString.optional(),
-    currency: z.string().min(1).optional(),
-  })
-  .superRefine((p, ctx) => {
-    if (p.model === "free") {
-      if (p.amount !== undefined || p.currency !== undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "free pricing must omit amount and currency",
-        });
-      }
-    } else if (p.amount === undefined || p.currency === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `${p.model} pricing requires amount and currency`,
-      });
-    }
-  });
-
-export type Pricing = z.infer<typeof PricingSchema>;
 
 export const SLASchema = z.object({
   p50_ms: z.number().int().positive().optional(),
@@ -68,6 +34,12 @@ const JsonSchemaShape = z.record(z.unknown()).refine((v) => typeof v === "object
   message: "input_schema/output_schema must be a JSON Schema object",
 });
 
+/**
+ * A capability. Members this schema does not define are kept as they were
+ * signed: extensions define their own (the settlement extension defines
+ * `pricing` and `accepts`, v0.3 draft §4.2), and a reader that does not
+ * know a member ignores it.
+ */
 export const CapabilitySchema = z
   .object({
     name: z
@@ -77,22 +49,9 @@ export const CapabilitySchema = z
     description: z.string().optional(),
     input_schema: JsonSchemaShape,
     output_schema: JsonSchemaShape,
-    /** Payment terms. Optional: they belong to settlement, which is not
-     *  part of the AAP core (v0.3 draft §4.2). Absent means no terms. */
-    pricing: PricingSchema.optional(),
     sla: SLASchema.default({}),
-    accepts: z.array(z.string()).default([]),
   })
-  .superRefine((cap, ctx) => {
-    // Only when terms are stated: a price with no way to pay it is incoherent.
-    if (cap.pricing && cap.pricing.model !== "free" && cap.accepts.length === 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["accepts"],
-        message: `paid capability ${JSON.stringify(cap.name)} must accept at least one settlement channel`,
-      });
-    }
-  });
+  .passthrough();
 
 export type Capability = z.infer<typeof CapabilitySchema>;
 

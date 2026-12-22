@@ -477,7 +477,10 @@ function matches(rec: AgentRecord, filter: SearchFilter): boolean {
     if (!has) return false;
   }
   if (filter.accepts) {
-    const has = rec.manifest.capabilities.some((c) => c.accepts.includes(filter.accepts as string));
+    const channel = filter.accepts;
+    const has = rec.manifest.capabilities.some(
+      (c) => Array.isArray(c.accepts) && c.accepts.includes(channel),
+    );
     if (!has) return false;
   }
   if (filter.q) {

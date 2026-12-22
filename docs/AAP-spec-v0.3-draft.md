@@ -191,6 +191,8 @@ A manifest MUST contain `manifest_version`, `aid`, `endpoints.rpc` and at least 
 
 **Decided (A1).** `pricing` and `accepts` are no longer required. They are defined by the settlement extension, and a manifest without them describes a capability with no payment terms. `sla` stays optional and informative.
 
+A capability MAY carry members that this draft does not define. Extensions define them, as the settlement extension defines `pricing` and `accepts`. An implementation MUST keep such members in the signed manifest it stores and serves (§4.3), and a reader that does not know a member ignores it. A registry that implements an extension MAY refuse a manifest whose members for that extension are malformed.
+
 **Open (A4).** Whether AAP keeps its own manifest or defines only the signed claims that an A2A Agent Card does not carry.
 
 ### 4.3 Manifest signature
@@ -605,7 +607,6 @@ Added:
 | A record always has a signed manifest (§5.1) | Rows published before the signature was stored are served without one. Without a configured issuer the registry serves a placeholder certificate |
 | Event hash covers `alg`, `key_id`, `value` of the signature only (§7.1) | True in the SDK. The registry's event verification keeps extra members of `signature` |
 | Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
-| `pricing` and `accepts` belong to the settlement extension (§4.2) | Optional, but still defined and validated in `@agentagora/protocol`. The registry filters on `accepts` and the dashboard shows both |
 | Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
 
 ---
@@ -614,7 +615,7 @@ Added:
 
 | Item | State | Where in this draft |
 |---|---|---|
-| A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). All four are implemented. Settlement and AP2 carriage live in `@agentagora/settlement`, except the `pricing` and `accepts` manifest fields (§14) |
+| A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). All four are implemented. Settlement, AP2 carriage and the `pricing` and `accepts` manifest fields live in `@agentagora/settlement` |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
 | A3 MCP binding | Open | §7.8 |
 | A4 Manifest or Agent Card | Open | §4.2 |
@@ -641,6 +642,7 @@ Added:
 |---|---|---|
 | v0.3-draft | 2026-12-21 | First working draft. Applies the recorded decisions on A1, A2 and D1 to D5, writes down the invocation records and the manifest signature as implemented, and marks every undecided item. |
 | v0.3-draft | 2026-12-22 | §12 points to the settlement extension draft. Open item on unknown `params` members. §14 rows on escrow events and mandates removed. |
+| v0.3-draft | 2026-12-22 | §4.2: a capability keeps members this draft does not define. §14 row on `pricing` and `accepts` removed: they now live in `@agentagora/settlement`. |
 
 ---
 

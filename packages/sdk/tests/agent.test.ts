@@ -7,12 +7,10 @@ describe("createAgent", () => {
     const a = createAgent({
       name: "code-review",
       namespace: "acme",
-      accepts: ["stripe-fiat"],
       capabilities: {
         review_pr: capability({
           input: z.object({ repoUrl: z.string(), prNumber: z.number() }),
           output: z.object({ comments: z.array(z.string()) }),
-          price: { amount: "0.50", currency: "USD" },
           handler: async ({ repoUrl, prNumber }) => {
             void repoUrl;
             void prNumber;
@@ -43,7 +41,6 @@ describe("createAgent", () => {
         ping: capability({
           input: z.object({}),
           output: z.object({ pong: z.boolean() }),
-          price: { model: "free" },
           handler: () => ({ pong: true }),
         }),
       },
@@ -57,7 +54,6 @@ describe("capability", () => {
     const cap = capability({
       input: z.object({}),
       output: z.object({}),
-      price: { model: "free" },
       handler: () => ({}),
     });
     expect(cap.__aap_capability).toBe(true);

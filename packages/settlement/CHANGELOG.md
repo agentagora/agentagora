@@ -15,6 +15,7 @@ All notable changes to the settlement extension are recorded here. Format: [Keep
 - `escrow(channel, pay)` and `carryMandates(mandates)`: the same behaviour as `CallExtension`s, for use with the core client directly. An `escrow()` extension holds one escrow and refuses a second call. `SettlementClient` runs it after the caller's own extensions, so it captures only once they accepted the outcome.
 - `acceptMandates()`: the responder's mandate check, as an `InvokeExtension`. The SDK's agent did this itself before.
 - `settlementErrorFromRpc`: `AAPError.fromRpc` plus the two settlement codes.
+- The manifest's payment terms, from the protocol package: `PricingSchema`, `PricingModelSchema`, `SettlementTermsSchema`, `settlementTerms(capability)` and `checkManifestTerms(manifest)`. Also exported from `@agentagora/settlement/terms`, which loads no channel and no payment SDK, for registries and UIs. A channel id must now be a non-empty string; the protocol package accepted `""`.
 - `docs/AAP-ext-settlement.md`: the extension's working draft.
 
 ### Changed from the SDK's behaviour

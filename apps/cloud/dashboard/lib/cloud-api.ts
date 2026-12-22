@@ -9,6 +9,7 @@
  */
 
 import type { Manifest } from "@agentagora/protocol";
+import type { Pricing } from "@agentagora/settlement/terms";
 
 export const BASE_URL = process.env.AGENTAGORA_CLOUD_URL ?? "http://localhost:8787";
 
@@ -38,7 +39,7 @@ export interface AgentListEntry {
   description?: string;
   capabilities: Array<{
     name: string;
-    pricing: Manifest["capabilities"][number]["pricing"];
+    pricing?: Pricing;
     accepts: string[];
   }>;
   published_at: string;

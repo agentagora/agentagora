@@ -64,7 +64,6 @@ async function init(env: Env): Promise<NonNullable<typeof cached>> {
           reply: z.string(),
           servedFrom: z.string(),
         }),
-        price: { model: "free" },
         handler: ({ message }) => ({
           reply: `pong from worker: ${message}`,
           servedFrom: "cloudflare-workers",

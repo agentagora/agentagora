@@ -35,7 +35,6 @@ async function main() {
       greet: capability({
         input: z.object({ name: z.string() }),
         output: z.object({ message: z.string() }),
-        price: { model: "free" },
         handler: ({ name }) => ({ message: `Hello, ${name}!` }),
       }),
     },

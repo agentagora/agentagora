@@ -30,12 +30,10 @@ describe("responder: addressee check", () => {
     const carol = createAgent({
       name: "echo",
       namespace: "carol",
-      accepts: [],
       capabilities: {
         ping: capability({
           input: z.object({ message: z.string() }),
           output: z.object({ reply: z.string(), echoedMessage: z.string() }),
-          price: { model: "free" },
           handler: ({ message }) => {
             carolRan = true;
             return { reply: message, echoedMessage: message };

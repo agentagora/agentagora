@@ -51,13 +51,11 @@ async function main() {
       ping: capability({
         input: z.object({ message: z.string() }),
         output: z.object({ reply: z.string(), echoedMessage: z.string() }),
-        price: { model: "free" },
         handler: ({ message }) => ({ reply: `pong: ${message}`, echoedMessage: message }),
       }),
       fortune: capability({
         input: z.object({ topic: z.string() }),
         output: z.object({ fortune: z.string() }),
-        price: { model: "per_call", amount: "0.50", currency: "USD" },
         handler: ({ topic }) => ({
           fortune: `${FORTUNES[topic.length % FORTUNES.length]}`,
         }),
@@ -96,9 +94,7 @@ async function main() {
           name: "ping",
           input_schema: { type: "object", properties: { message: { type: "string" } } },
           output_schema: { type: "object", properties: { reply: { type: "string" } } },
-          pricing: { model: "free" },
           sla: {},
-          accepts: [],
         },
         {
           name: "fortune",

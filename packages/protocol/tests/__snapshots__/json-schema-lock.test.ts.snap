@@ -154,15 +154,8 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > CapabilitySchema (on
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
     "Capability": {
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
-        "accepts": {
-          "default": [],
-          "items": {
-            "type": "string",
-          },
-          "type": "array",
-        },
         "description": {
           "type": "string",
         },
@@ -177,32 +170,6 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > CapabilitySchema (on
         },
         "output_schema": {
           "additionalProperties": {},
-          "type": "object",
-        },
-        "pricing": {
-          "additionalProperties": false,
-          "properties": {
-            "amount": {
-              "pattern": "^\\d+(\\.\\d+)?$",
-              "type": "string",
-            },
-            "currency": {
-              "minLength": 1,
-              "type": "string",
-            },
-            "model": {
-              "enum": [
-                "free",
-                "per_call",
-                "per_token",
-                "negotiated",
-              ],
-              "type": "string",
-            },
-          },
-          "required": [
-            "model",
-          ],
           "type": "object",
         },
         "sla": {
@@ -313,15 +280,8 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > ManifestSchema (top-
         },
         "capabilities": {
           "items": {
-            "additionalProperties": false,
+            "additionalProperties": true,
             "properties": {
-              "accepts": {
-                "default": [],
-                "items": {
-                  "type": "string",
-                },
-                "type": "array",
-              },
               "description": {
                 "type": "string",
               },
@@ -336,32 +296,6 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > ManifestSchema (top-
               },
               "output_schema": {
                 "additionalProperties": {},
-                "type": "object",
-              },
-              "pricing": {
-                "additionalProperties": false,
-                "properties": {
-                  "amount": {
-                    "pattern": "^\\d+(\\.\\d+)?$",
-                    "type": "string",
-                  },
-                  "currency": {
-                    "minLength": 1,
-                    "type": "string",
-                  },
-                  "model": {
-                    "enum": [
-                      "free",
-                      "per_call",
-                      "per_token",
-                      "negotiated",
-                    ],
-                    "type": "string",
-                  },
-                },
-                "required": [
-                  "model",
-                ],
                 "type": "object",
               },
               "sla": {
@@ -490,59 +424,6 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > ManifestSchema (top-
         "aid",
         "endpoints",
         "capabilities",
-      ],
-      "type": "object",
-    },
-  },
-}
-`;
-
-exports[`@agentagora/protocol JSON Schema wire-shape lock > PricingModelSchema (the discriminated-union of pricing flavours) 1`] = `
-{
-  "$ref": "#/definitions/PricingModel",
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "definitions": {
-    "PricingModel": {
-      "enum": [
-        "free",
-        "per_call",
-        "per_token",
-        "negotiated",
-      ],
-      "type": "string",
-    },
-  },
-}
-`;
-
-exports[`@agentagora/protocol JSON Schema wire-shape lock > PricingSchema (per-capability pricing block) 1`] = `
-{
-  "$ref": "#/definitions/Pricing",
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "definitions": {
-    "Pricing": {
-      "additionalProperties": false,
-      "properties": {
-        "amount": {
-          "pattern": "^\\d+(\\.\\d+)?$",
-          "type": "string",
-        },
-        "currency": {
-          "minLength": 1,
-          "type": "string",
-        },
-        "model": {
-          "enum": [
-            "free",
-            "per_call",
-            "per_token",
-            "negotiated",
-          ],
-          "type": "string",
-        },
-      },
-      "required": [
-        "model",
       ],
       "type": "object",
     },
