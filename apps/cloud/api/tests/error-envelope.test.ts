@@ -15,7 +15,7 @@
  *   generic clients.
  *
  * This test parses every `c.json({...}, 4xx|5xx)` literal across the
- * `src/routes/**` source files and:
+ * `src/routes/` and `src/settlement/` source files and:
  *   1. Asserts the literal includes an `error: "..."` field
  *   2. Asserts the error code is snake_case
  *   3. Asserts the error code is in `APPROVED_ERROR_CODES`
@@ -32,7 +32,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const PKG_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const ROUTES_DIR = resolve(PKG_ROOT, "src/routes");
+const ROUTES_DIRS = [
+  resolve(PKG_ROOT, "src/routes"),
+  resolve(PKG_ROOT, "src/settlement/routes"),
+  resolve(PKG_ROOT, "src/settlement"),
+];
 
 // Snake-case advisory: lowercase letters, digits, underscores; must
 // start with a letter. Matches AAP-spec §6.4 `aap.<lower_snake>`
@@ -84,7 +88,7 @@ interface ErrorResponse {
   errorCode: string;
 }
 
-// Walk source files under src/routes/.
+// The .ts files directly under one directory.
 function collectRouteFiles(root: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(root)) {
@@ -148,7 +152,7 @@ function extractErrorResponses(file: string, repoRoot: string): ErrorResponse[] 
 describe("cloud-api HTTP error envelope contract", () => {
   const REPO_ROOT = resolve(PKG_ROOT, "../../..");
   const allResponses: ErrorResponse[] = [];
-  for (const file of collectRouteFiles(ROUTES_DIR)) {
+  for (const file of ROUTES_DIRS.flatMap(collectRouteFiles)) {
     allResponses.push(...extractErrorResponses(file, REPO_ROOT));
   }
 
@@ -190,8 +194,7 @@ describe("cloud-api HTTP error envelope contract", () => {
   // `c.json({error: ...}, 4xx)`. They're listed in APPROVED_ERROR_CODES
   // for documentation, even though the regex above won't match them.
   //
-  // Likewise, `not_configured` is emitted by helpers in `src/index.ts`
-  // (Stripe / OIDC missing-secret guards), not from the `routes/`
-  // tree this test scans. Keeping it on the approved list is correct
-  // even though no route file matches it.
+  // `not_configured` is emitted by the Stripe guards in
+  // `src/settlement/index.ts` (scanned) and the OIDC guard in
+  // `src/index.ts` (not scanned).
 });

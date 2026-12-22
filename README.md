@@ -147,7 +147,7 @@ Where the implementation stands today, and what is planned:
 | **Identity** | EdDSA-signed JWT identity certificates, verified via JWKS. Owner sign-in uses GitHub OAuth 2.0. The registry is not an OpenID Connect provider. | A standard OIDC provider ([longer-term goal](#longer-term-goals)) |
 | **Conformance** | 40 scenarios in three tiers, covering the registry's HTTP API. Agent-to-agent message envelopes are not tested by the suite (only by the SDK's unit tests). Not yet run against a second implementation. | Envelope-level tests ([Roadmap](#roadmap) item 4) |
 | **Python** | Early skeleton in [`sdk/python/`](sdk/python/), frozen. | Complete SDK ([Roadmap](#roadmap) item 3) |
-| **Settlement** | Required by the v0.2 spec; an optional extension in the v0.3 draft, implemented in [`@agentagora/settlement`](packages/settlement/). `usdc-base` and `x402` are skeletons; AP2 mandate VC proofs are not verified; council voting is not implemented. | Specify disputes; move the registry's Stripe Connect, webhook and dispute routes out of the core registry |
+| **Settlement** | Required by the v0.2 spec; an optional extension in the v0.3 draft, implemented in [`@agentagora/settlement`](packages/settlement/). `usdc-base` and `x402` are skeletons; AP2 mandate VC proofs are not verified; council voting is not implemented. | Specify disputes |
 
 ---
 
@@ -185,7 +185,7 @@ Settlement is an optional extension, not part of the AAP core ([v0.3 draft §12]
 - Optional carriage of Google [AP2](https://ap2-protocol.org) payment mandates (Intent / Cart / Payment) in `params.mandates`, with their digests recorded on both sides.
 
 **In the code:**
-- `stripe-fiat` (`StripeChannel`), unit-tested against a mocked Stripe client. The reference registry has Stripe Connect onboarding and webhook routes.
+- `stripe-fiat` (`StripeChannel`), unit-tested against a mocked Stripe client. The reference registry has Stripe Connect onboarding and webhook routes in an optional settlement module (`SETTLEMENT_ENABLED="true"`).
 - `usdc-base` and `x402` channels are **skeletons** only; the onchain implementation hasn't been written.
 - AP2 mandates are schema-checked and hash-bound into both audit chains. Verifying the mandates' own VC proofs is not implemented.
 - Disputes: the reference registry accepts and stores case files (`/v1/disputes`). Council voting is not implemented, and disputes are not specified for v0.3.
@@ -196,7 +196,7 @@ No native token is involved, and none is planned.
 
 ## Reference implementation (AgentAgora Cloud)
 
-[`apps/cloud/`](apps/cloud/) is the Apache-2.0 reference implementation of the registry: [`api/`](apps/cloud/api/) (Hono on Cloudflare Workers with D1) and a [`dashboard/`](apps/cloud/dashboard/). It implements identity issuance (EdDSA JWT certificates plus JWKS), signed manifest publishing, audit-chain ingestion and validation, nonce replay checks, and the settlement and dispute endpoints described above. The repository also contains a marketing site ([`apps/marketing/`](apps/marketing/)) and a status worker ([`apps/status/`](apps/status/)).
+[`apps/cloud/`](apps/cloud/) is the Apache-2.0 reference implementation of the registry: [`api/`](apps/cloud/api/) (Hono on Cloudflare Workers with D1) and a [`dashboard/`](apps/cloud/dashboard/). It implements identity issuance (EdDSA JWT certificates plus JWKS), signed manifest publishing, audit-chain ingestion and validation, nonce replay checks, and, as an optional module, the settlement and dispute endpoints described above. The repository also contains a marketing site ([`apps/marketing/`](apps/marketing/)) and a status worker ([`apps/status/`](apps/status/)).
 
 **No one operates a hosted instance of this code**, and none is currently planned. There is no revenue and no commercial offering. Anyone can run their own instance with the [self-hosting guide](docs/self-host-guide.md). The current deployment target is Cloudflare; a vendor-neutral registry is [Roadmap](#roadmap) item 2.
 

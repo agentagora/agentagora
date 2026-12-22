@@ -69,7 +69,7 @@ describe.skipIf(!tier3AuthEnabled)("Tier 3 · POST /v1/audit/ingest", () => {
   });
 });
 
-describe.skipIf(!tier3AuthEnabled)("Tier 3 · POST /v1/disputes (auth)", () => {
+describe.skipIf(!tier3AuthEnabled || !cfg.settlement)("Tier 3 · POST /v1/disputes (auth)", () => {
   it("MUST 401 on missing bearer", async () => {
     const res = await probe(`${cfg.baseUrl}/v1/disputes`, {
       method: "POST",

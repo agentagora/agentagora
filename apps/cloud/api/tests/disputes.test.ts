@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { StaticOwnerAuth } from "../src/auth.js";
 import { createApi } from "../src/index.js";
+import { InMemorySettlementStorage } from "../src/settlement/index.js";
 import { InMemoryStorage } from "../src/storage.js";
 import {
   type AuditEventDraft,
@@ -57,6 +58,7 @@ const bobManifest = {
 interface SetupResult {
   app: ReturnType<typeof createApi>;
   storage: InMemoryStorage;
+  settlement: InMemorySettlementStorage;
   aliceKey: SigningKey;
   bobKey: SigningKey;
 }
@@ -66,7 +68,8 @@ async function setup(): Promise<SetupResult> {
   const bobKey = await generateSigningKey(2);
   const storage = new InMemoryStorage();
   const ownerAuth = new StaticOwnerAuth({ "tok-alice": "alice", "tok-bob": "bob" });
-  const app = createApi({ storage, ownerAuth });
+  const settlement = new InMemorySettlementStorage();
+  const app = createApi({ storage, ownerAuth, settlement: { storage: settlement } });
 
   // Both agents publish so their pubkeys are pinned.
   for (const [token, manifest, key] of [
@@ -105,7 +108,7 @@ async function setup(): Promise<SetupResult> {
   });
   if (ingest.status !== 201) throw new Error(`setup audit ingest failed (${ingest.status})`);
 
-  return { app, storage, aliceKey, bobKey };
+  return { app, storage, settlement, aliceKey, bobKey };
 }
 
 interface FileBody {
@@ -145,7 +148,7 @@ async function file(
 
 describe("POST /v1/disputes — happy path", () => {
   it("files a dispute and returns the case file (201)", async () => {
-    const { app, storage } = await setup();
+    const { app, settlement } = await setup();
     const res = await file(app, {
       narrative: "Output never arrived after payment cleared",
       claimed_remedy: "refund",
@@ -174,7 +177,7 @@ describe("POST /v1/disputes — happy path", () => {
     expect(body.claimed_remedy).toBe("refund");
     expect(body.filed_at).toMatch(/\d{4}-\d{2}-\d{2}T/);
 
-    const stored = await storage.getDispute(body.dispute_id);
+    const stored = await settlement.getDispute(body.dispute_id);
     expect(stored?.disputeId).toBe(body.dispute_id);
     expect(stored?.filedBy).toBe("alice");
   });
@@ -262,9 +265,9 @@ describe("POST /v1/disputes — rejection paths", () => {
 
 describe("POST /v1/disputes — auto-resolve when refund already recorded", () => {
   it("returns state=resolved + resolution=auto_refunded when a refund exists", async () => {
-    const { app, storage } = await setup();
+    const { app, settlement } = await setup();
     // Webhook landed first: a refund is already on the books for CONVO.
-    await storage.recordRefund({
+    await settlement.recordRefund({
       refundId: "re_pre_dispute",
       conversationId: CONVO,
       amount: "0.50",
@@ -285,7 +288,7 @@ describe("POST /v1/disputes — auto-resolve when refund already recorded", () =
 
     // The persisted record matches.
     const id = (body as unknown as { dispute_id: string }).dispute_id;
-    const stored = await storage.getDispute(id);
+    const stored = await settlement.getDispute(id);
     expect(stored?.state).toBe("resolved");
     expect(stored?.resolution).toBe("auto_refunded");
   });

@@ -16,6 +16,7 @@ import {
   getOwnedAgents,
   listOwnedConversations,
 } from "../../../lib/cloud-api";
+import { settlementEnabled } from "../../../lib/settlement";
 import { Alert } from "../../_components/alert";
 import { Button } from "../../_components/button";
 import { Card, CardBody } from "../../_components/card";
@@ -260,9 +261,11 @@ async function ChainView({
           <span className="text-sm text-accent-600">
             {chain.total} event{chain.total === 1 ? "" : "s"}
           </span>
-          <Link href={fileHref}>
-            <Button size="sm">File a dispute</Button>
-          </Link>
+          {settlementEnabled() && (
+            <Link href={fileHref}>
+              <Button size="sm">File a dispute</Button>
+            </Link>
+          )}
         </div>
       </div>
 

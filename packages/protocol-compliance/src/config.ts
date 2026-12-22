@@ -32,6 +32,12 @@ export interface ComplianceConfig {
    * the suite skips just those tests when empty.
    */
   testOwnedAid: string;
+  /**
+   * Whether the candidate mounts the settlement extension's routes
+   * (`/v1/disputes`, `/v1/connect/*`). Settlement is not part of the AAP
+   * core, so those probes skip unless `AAP_TEST_SETTLEMENT=1`.
+   */
+  settlement: boolean;
 }
 
 export function loadConfig(): ComplianceConfig {
@@ -43,6 +49,7 @@ export function loadConfig(): ComplianceConfig {
     bearer: process.env.AAP_TEST_BEARER ?? "",
     testOwnerId: process.env.AAP_TEST_OWNER_ID ?? "",
     testOwnedAid: process.env.AAP_TEST_OWNED_AID ?? "",
+    settlement: process.env.AAP_TEST_SETTLEMENT === "1",
   };
 }
 

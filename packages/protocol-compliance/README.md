@@ -64,6 +64,8 @@ Tier 1 makes no destructive writes; safe to run against a production candidate.
 
 Tier 2 makes no destructive writes either, but requires a test bearer that the candidate accepts. Some sub-tests additionally need `AAP_TEST_OWNER_ID` and/or `AAP_TEST_OWNED_AID` — those tests skip individually when those env vars are empty, so a partial run still produces useful signal.
 
+The dispute and `/v1/connect/*` probes (Tiers 1 to 3) cover the settlement extension, which is not part of the AAP core. They skip unless `AAP_TEST_SETTLEMENT=1`; set it when the candidate mounts settlement (for the reference registry, `SETTLEMENT_ENABLED="true"`).
+
 ### Tier 3 — mutation contracts (sandbox-only)
 
 | File | Spec requirement |

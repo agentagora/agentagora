@@ -8,7 +8,7 @@
 
 | Service | Port | Purpose | Tested below |
 |---|---|---|---|
-| cloud-api (`wrangler dev`) | 8787 | The hosted protocol surface — registry, OIDC, audit, disputes | ✅ |
+| cloud-api (`wrangler dev`) | 8787 | The hosted protocol surface — registry, OIDC, audit (disputes only with `SETTLEMENT_ENABLED="true"`) | ✅ |
 | dashboard (`next dev`) | 3030 | The operator UI | ✅ |
 | marketing (`astro dev`) | 4321 (IPv6 only locally) | Public landing + live catalog | ✅ |
 | two-agents example (`tsx`) | ephemeral (~52xxx) | The SDK demo — publish, call, audit | ✅ |
@@ -170,8 +170,9 @@ COOKIE=$(echo "$LOGIN" | grep -i "set-cookie:" | sed 's/.*\(agentagora_session_d
 curl -s -I "http://127.0.0.1:3030/home"          -H "Cookie: $COOKIE" | head -3
 curl -s -I "http://127.0.0.1:3030/agents"        -H "Cookie: $COOKIE" | head -3
 curl -s -I "http://127.0.0.1:3030/conversations" -H "Cookie: $COOKIE" | head -3
-curl -s -I "http://127.0.0.1:3030/disputes"      -H "Cookie: $COOKIE" | head -3
-# All four should be HTTP/1.1 200 OK
+# All three should be HTTP/1.1 200 OK. /disputes, /earnings and /onboarding
+# answer 404 unless SETTLEMENT_ENABLED="true" is set for both the dashboard
+# (.env.local) and cloud-api (.dev.vars).
 ```
 
 Or just open `http://localhost:3030/login` in a browser and paste `local-dev-bearer` into the form. That's the actual happy path.
@@ -306,7 +307,7 @@ console.log("Private key (base64url):", seedB64u);
 ## What this dry-run intentionally does NOT cover
 
 - **Real GitHub OAuth**: needs a localhost OAuth app from github.com/settings/developers (M.5 in [`docs/maintainer-tasks.md`](maintainer-tasks.md)). The bearer-paste path proves session crypto + cookie + cloud-api round-trip without that setup.
-- **Real Stripe Connect**: needs a Stripe sandbox account (M.4). All `/v1/connect/*` routes return `503 not_configured` locally — that's intentional.
+- **Real Stripe Connect**: needs a Stripe sandbox account (M.4). Settlement routes answer `404` unless `SETTLEMENT_ENABLED="true"`; with it but without Stripe keys, `/v1/connect/*` returns `503 not_configured` — that's intentional.
 - **CORS in a cross-origin production deploy**: locally everything talks via `localhost:*`, which is one-origin from the browser's perspective. The production cross-origin posture (`dashboard.example.com` → `api.example.com`) has a separate failure mode that this dry-run can't surface — see `docs/security-review-2026-05-07.md` finding H5.
 - **D1 + KV bindings against real Cloudflare resources**: local uses `.wrangler/state/` SQLite + per-isolate memory. Production behavior diverges per `docs/security-review-2026-05-07.md` finding M7.
 

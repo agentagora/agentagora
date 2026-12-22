@@ -23,7 +23,7 @@ function setup(overrides: { storage?: Storage } = {}) {
   const storage = overrides.storage ?? new InMemoryStorage();
   const ownerAuth = new StaticOwnerAuth({ "tok-alice": "alice" });
   const stripe = new MockStripeApiClient();
-  return createApi({ storage, ownerAuth, stripe });
+  return createApi({ storage, ownerAuth, settlement: { stripe } });
 }
 
 describe("X-Request-Id middleware", () => {

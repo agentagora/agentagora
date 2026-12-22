@@ -15,12 +15,16 @@
  */
 
 import { Hono } from "hono";
-import type { OwnerAuthenticator } from "../auth.js";
-import { DEFAULT_LIMITS, type RateLimiter, enforceRateLimit } from "../rate-limit.js";
-import type { DisputeReason, DisputeRecord, Storage } from "../storage.js";
+import type { OwnerAuthenticator } from "../../auth.js";
+import { DEFAULT_LIMITS, type RateLimiter, enforceRateLimit } from "../../rate-limit.js";
+import type { Storage } from "../../storage.js";
+import type { DisputeReason, DisputeRecord, SettlementStorage } from "../storage.js";
 
 interface RouterDeps {
+  /** Core registry storage: agents and audit events. */
   storage: Storage;
+  /** The settlement module's own records. */
+  settlement: SettlementStorage;
   ownerAuth: OwnerAuthenticator;
   /** Generates an opaque dispute_id. Tests pass a deterministic stub. */
   newDisputeId?: () => string;
@@ -110,6 +114,7 @@ function parseFilingBody(raw: unknown): { ok: true; value: FilingBody } | Valida
 
 export function createDisputesRouter({
   storage,
+  settlement,
   ownerAuth,
   newDisputeId = defaultDisputeId,
   now = () => new Date(),
@@ -192,7 +197,7 @@ export function createDisputesRouter({
     // filed), short-circuit straight to `resolved` / `auto_refunded`.
     // This is the "no human in the loop" promise from PRD §9.3 #3 —
     // refund + dispute together = closed case.
-    const existingRefunds = await storage.getRefundsByConversation(body.conversation_id);
+    const existingRefunds = await settlement.getRefundsByConversation(body.conversation_id);
     const filedAt = now().toISOString();
 
     const record: DisputeRecord = {
@@ -212,7 +217,7 @@ export function createDisputesRouter({
       record.resolvedAt = filedAt;
     }
 
-    await storage.createDispute(record);
+    await settlement.createDispute(record);
 
     return c.json(disputeView(record), 201);
   });
@@ -265,12 +270,12 @@ export function createDisputesRouter({
       // Both filters: AND. Pull by the (typically smaller) filer set
       // then narrow on respondent in app code; we expect at most a
       // handful of disputes per AID so the in-memory filter is fine.
-      const byFiler = await storage.listDisputesByFiler(filerAid);
+      const byFiler = await settlement.listDisputesByFiler(filerAid);
       records = byFiler.filter((r) => r.respondentAid === respondentAid);
     } else if (filerAid !== undefined) {
-      records = await storage.listDisputesByFiler(filerAid);
+      records = await settlement.listDisputesByFiler(filerAid);
     } else {
-      records = await storage.listDisputesByRespondent(respondentAid as string);
+      records = await settlement.listDisputesByRespondent(respondentAid as string);
     }
 
     return c.json({
@@ -281,7 +286,7 @@ export function createDisputesRouter({
 
   router.get("/:id", async (c) => {
     const id = decodeURIComponent(c.req.param("id"));
-    const record = await storage.getDispute(id);
+    const record = await settlement.getDispute(id);
     if (!record) {
       return c.json({ error: "not_found", message: `dispute ${id} not found` }, 404);
     }

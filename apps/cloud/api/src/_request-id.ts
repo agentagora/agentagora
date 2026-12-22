@@ -8,8 +8,8 @@
  *
  * Format: `req_` + 16 random bytes encoded as base64url (~22 chars), so
  * a complete id looks like `req_a1b2c3d4e5f6g7h8i9j0k1`. This matches
- * the legacy `newRequestId()` helpers in routes/connect.ts and
- * routes/stripe-webhook.ts (which now delegate here).
+ * the legacy `newRequestId()` helpers in settlement/routes/connect.ts
+ * and settlement/routes/stripe-webhook.ts (which now delegate here).
  *
  * Inbound `X-Request-Id` is preserved when present and well-formed —
  * a load balancer or operator probe can pin a value of their choosing

@@ -2,7 +2,7 @@
 
 > AgentAgora Cloud Platform API. Hono on Cloudflare Workers.
 
-The control-plane backend for the AgentAgora network: registry, identity issuance, settlement coordination, dispute intake, audit indexing. **Never on the agent-to-agent data path** — see [docs/tech-stack.md §5.2](../../../docs/tech-stack.md).
+The control-plane backend for the AgentAgora network: registry, identity issuance and audit indexing, plus an optional settlement module (dispute intake, Stripe Connect, the Stripe webhook). **Never on the agent-to-agent data path** — see [docs/tech-stack.md §5.2](../../../docs/tech-stack.md).
 
 ## Surface
 
@@ -16,13 +16,23 @@ The control-plane backend for the AgentAgora network: registry, identity issuanc
 | GET | `/v1/agents/:aid` | – | Resolve one AID (`manifest`, `identity_jwt`, and the publisher-signed `signed_manifest` + `manifest_signature`) |
 | POST | `/v1/audit/ingest` | Per-event sig | Batch-ingest signed audit events |
 | GET | `/v1/conversations/:id` | – | Read the audit chain for a conversation |
-| POST | `/v1/disputes` | Bearer | File a dispute case |
-| GET | `/v1/disputes/:id` | – | Read a case file by opaque ID |
 | POST | `/v1/nonces/check` | Bearer | Reserve a nonce (200 first-seen / 409 replay) |
+
+### Settlement module (optional)
+
+Settlement is an AAP extension, not part of the core registry ([extension draft](../../../docs/AAP-ext-settlement.md)). Its routes live in [`src/settlement/`](src/settlement/) and are mounted only when `SETTLEMENT_ENABLED="true"`; otherwise they answer `404 not_found`. Mounted without `STRIPE_SECRET_KEY` or `STRIPE_WEBHOOK_SECRET`, the Connect and webhook routes answer `503 not_configured`. Its tables (migrations `0004_disputes`, `0005_stripe_accounts`, `0006_refunds`) are created with the others either way.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/v1/disputes` | Bearer | File a dispute case |
+| GET | `/v1/disputes?filer=` / `?respondent=` | Bearer | Disputes an owned AID filed / faces |
+| GET | `/v1/disputes/:id` | – | Read a case file by opaque ID |
 | POST | `/v1/connect/onboarding` | Bearer | Start (or refresh) Stripe Connect Express onboarding |
 | GET | `/v1/connect/account` | Bearer | Read the caller's Connect account status |
 | GET | `/v1/connect/accounts/:aid` | – | Public destination-account lookup for an AID (404 until onboarding completes) |
 | POST | `/v1/stripe/webhook` | Stripe-Signature | Stripe → cloud event ingestion (HMAC-SHA256) |
+
+The dashboard shows its pages for these routes only when its own `SETTLEMENT_ENABLED` is `"true"` too.
 
 All requests/responses are JSON. Manifest validation uses the canonical Zod schemas from `@agentagora/protocol` — invalid bodies return `400` with the Zod issues array.
 
@@ -102,7 +112,7 @@ Reject codes: `validation_error`, `unknown_actor`, `actor_unsigned`, `invalid_si
 
 ## Disputes
 
-`POST /v1/disputes` (Bearer-authenticated) files a case file:
+Settlement module only (see above). `POST /v1/disputes` (Bearer-authenticated) files a case file:
 
 ```json
 {
@@ -122,6 +132,8 @@ Per [PRD §16](../../../docs/PRD.md), M2 closed alpha uses team adjudication: th
 `GET /v1/disputes/:id` is **not** bearer-gated — IDs are unguessable random tokens, and public case files seed the public-precedent library called out in the PRD.
 
 ## Auto-refund
+
+The cloud side below is part of the settlement module.
 
 Per [PRD §9.3 #3](../../../docs/PRD.md), failed paid calls refund automatically — no human in the loop. Two halves cooperate:
 

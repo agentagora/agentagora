@@ -17,6 +17,7 @@
 
 import { requireOwner } from "../../../lib/auth";
 import { BASE_URL } from "../../../lib/cloud-api";
+import { settlementEnabled } from "../../../lib/settlement";
 import { Card, CardBody, CardHeader } from "../../_components/card";
 
 interface Recipe {
@@ -149,7 +150,10 @@ export default async function HelpPage() {
     session.provider === "github" && session.githubLogin
       ? `gh:${session.githubLogin}`
       : session.ownerLabel;
-  const recipes = buildRecipes(ownerId);
+  // Dispute routes exist only when the registry mounts settlement.
+  const recipes = buildRecipes(ownerId).filter(
+    (group) => settlementEnabled() || group.heading !== "Disputes",
+  );
 
   return (
     <div className="flex flex-col gap-6">

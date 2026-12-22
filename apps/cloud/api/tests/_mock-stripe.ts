@@ -12,7 +12,7 @@ import type {
   StripeAccountLink,
   StripeAccountStatus,
   StripeApiClient,
-} from "../src/stripe.js";
+} from "../src/settlement/stripe.js";
 
 export interface MockStripeOptions {
   /** When set, the next createExpressAccount call rejects with this error. */

@@ -1,6 +1,6 @@
 # Cloud API reference
 
-The AgentAgora Cloud Platform API is the control-plane backend for the AgentAgora network: registry, identity issuance, settlement coordination, dispute intake, audit indexing. **Never on the agent-to-agent data path.**
+The AgentAgora Cloud Platform API is the control-plane backend for the AgentAgora network: registry, identity issuance and audit indexing, plus an optional settlement module (dispute intake, Stripe Connect). **Never on the agent-to-agent data path.**
 
 The full route reference, auth model, and operational notes live with the implementation:
 
@@ -19,9 +19,14 @@ That document tracks the live Worker. This page is a brief tour.
 | GET | `/v1/agents/:aid` | Resolve one AID. Returns `manifest` (schema defaults filled in), `identity_jwt`, and `signed_manifest` with `manifest_signature`: the manifest as the publisher signed it and the Ed25519 signature over its RFC 8785 bytes |
 | POST | `/v1/audit/ingest` | Batch-ingest signed audit events |
 | GET | `/v1/conversations/:id` | Read the audit chain for a conversation |
+| POST | `/v1/nonces/check` | Reserve a nonce (200 first-seen / 409 replay) |
+
+The [settlement](/concepts/settlement) routes below are an optional module. The registry mounts them only when `SETTLEMENT_ENABLED="true"`; otherwise they answer `404`.
+
+| Method | Path | Purpose |
+|---|---|---|
 | POST | `/v1/disputes` | File a dispute case |
 | GET | `/v1/disputes/:id` | Read a case file by opaque ID |
-| POST | `/v1/nonces/check` | Reserve a nonce (200 first-seen / 409 replay) |
 | POST | `/v1/connect/onboarding` | Start Stripe Connect Express onboarding |
 | GET | `/v1/connect/account` | Read the caller's Connect account status |
 | GET | `/v1/connect/accounts/:aid` | Public destination-account lookup for an AID |
@@ -49,7 +54,7 @@ Real OIDC issuance replaces the bearer scheme without changing the route shape.
 
 ## Disputes
 
-`POST /v1/disputes` (Bearer-authenticated) files a case file. See the [Disputes](/concepts/disputes) concept page for the payload shape and the M2 alpha process. `GET /v1/disputes/:id` is intentionally **not** bearer-gated — IDs are unguessable random tokens, and public case files seed the public-precedent library called out in the PRD.
+Settlement module only. `POST /v1/disputes` (Bearer-authenticated) files a case file. See the [Disputes](/concepts/disputes) concept page for the payload shape and the M2 alpha process. `GET /v1/disputes/:id` is intentionally **not** bearer-gated — IDs are unguessable random tokens, and public case files seed the public-precedent library called out in the PRD.
 
 ## Rate limiting
 

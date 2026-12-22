@@ -14,13 +14,17 @@
  */
 
 import { type Context, Hono } from "hono";
-import { getRequestId } from "../_request-id.js";
-import type { OwnerAuthenticator } from "../auth.js";
-import type { Storage, StripeAccountRecord } from "../storage.js";
+import { getRequestId } from "../../_request-id.js";
+import type { OwnerAuthenticator } from "../../auth.js";
+import type { Storage } from "../../storage.js";
+import type { SettlementStorage, StripeAccountRecord } from "../storage.js";
 import type { StripeApiClient } from "../stripe.js";
 
 interface RouterDeps {
+  /** Core registry storage: agents and audit events. */
   storage: Storage;
+  /** The settlement module's own records. */
+  settlement: SettlementStorage;
   ownerAuth: OwnerAuthenticator;
   stripe: StripeApiClient;
   /** Override the wall clock for deterministic tests. */
@@ -84,6 +88,7 @@ function parseOnboardingBody(
 
 export function createConnectRouter({
   storage,
+  settlement,
   ownerAuth,
   stripe,
   now = () => new Date(),
@@ -100,7 +105,7 @@ export function createConnectRouter({
     }
     const body = parsed.value;
 
-    let record = await storage.getStripeAccountByOwner(ownerId);
+    let record = await settlement.getStripeAccountByOwner(ownerId);
     const ts = now().toISOString();
 
     if (!record) {
@@ -122,7 +127,7 @@ export function createConnectRouter({
         createdAt: ts,
         updatedAt: ts,
       };
-      await storage.upsertStripeAccount(record);
+      await settlement.upsertStripeAccount(record);
     }
 
     let link: Awaited<ReturnType<StripeApiClient["createAccountLink"]>>;
@@ -151,7 +156,7 @@ export function createConnectRouter({
     const ownerId = await authorize(c.req.header("authorization"), ownerAuth);
     if (typeof ownerId !== "string") return ownerId;
 
-    const record = await storage.getStripeAccountByOwner(ownerId);
+    const record = await settlement.getStripeAccountByOwner(ownerId);
     if (!record) {
       return c.json({ error: "not_found", message: "no Stripe account for this owner" }, 404);
     }
@@ -173,7 +178,7 @@ export function createConnectRouter({
     if (!agent) {
       return c.json({ error: "not_found", message: `agent ${aid} not found` }, 404);
     }
-    const account = await storage.getStripeAccountByOwner(agent.publishedBy);
+    const account = await settlement.getStripeAccountByOwner(agent.publishedBy);
     if (!account || !account.chargesEnabled) {
       return c.json(
         {

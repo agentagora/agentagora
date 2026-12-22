@@ -3,7 +3,7 @@
  *
  * Hono on Cloudflare Workers. Per docs/tech-stack.md §4-6 the Cloud
  * Platform is the control plane only — discovery, identity issuance,
- * settlement coordination, audit indexing, dispute intake. Never on
+ * audit indexing, and optionally the settlement extension. Never on
  * the agent-to-agent data path.
  *
  * Surface (this file):
@@ -17,20 +17,11 @@
  *   POST /v1/audit/ingest           server-side audit log archival
  *   GET  /v1/conversations?actor=…  list convos the AID participated in [Bearer]
  *   GET  /v1/conversations/:id      indexed audit query
- *   POST /v1/disputes               file a dispute case  [Bearer]
- *   GET  /v1/disputes?filer=…       list disputes filed by the AID [Bearer]
- *   GET  /v1/disputes?respondent=…  list disputes against the AID [Bearer]
- *   GET  /v1/disputes/:id           read a case file (public-by-ID)
  *   POST /v1/nonces/check           reserve a nonce [Bearer]
- *   POST /v1/connect/onboarding     Stripe Express onboarding link [Bearer]
- *   GET  /v1/connect/account        owner's Connect account status [Bearer]
- *   POST /v1/stripe/webhook         Stripe → cloud event ingestion (HMAC)
  *
- * Stripe webhook event coverage:
- *   - account.updated   refresh stripe_accounts cached flags
- *   - charge.refunded   record into `refunds` table + auto-resolve any
- *                        open dispute against the same conversation
- *                        (PRD §9.3 #3 auto-refund loop)
+ * Settlement (disputes, Stripe Connect, the Stripe webhook) is an AAP
+ * extension and lives in ./settlement/, mounted only when enabled. Its
+ * routes are listed there.
  */
 
 import { Hono } from "hono";
@@ -53,13 +44,16 @@ import { OidcIssuer, decodePrivateKey } from "./oidc.js";
 import { InMemoryRateLimiter, KvRateLimiter, type RateLimiter } from "./rate-limit.js";
 import { createAgentsRouter } from "./routes/agents.js";
 import { createAuditRouter, createConversationsRouter } from "./routes/audit.js";
-import { createConnectRouter } from "./routes/connect.js";
-import { createDisputesRouter } from "./routes/disputes.js";
 import { createNoncesRouter } from "./routes/nonces.js";
-import { createStripeWebhookRouter } from "./routes/stripe-webhook.js";
+import {
+  D1SettlementStorage,
+  HmacWebhookVerifier,
+  HttpStripeApiClient,
+  InMemorySettlementStorage,
+  type SettlementOptions,
+  mountSettlement,
+} from "./settlement/index.js";
 import { InMemoryStorage, type Storage } from "./storage.js";
-import { HmacWebhookVerifier, type WebhookVerifier } from "./stripe-webhook.js";
-import { HttpStripeApiClient, type StripeApiClient } from "./stripe.js";
 
 /**
  * Worker bindings. `DB` lands in v0.0.2 (D1 registry persistence).
@@ -98,14 +92,22 @@ export interface Env {
    */
   RATE_LIMITS?: KVNamespace;
   /**
-   * Stripe secret key (sk_live_… or sk_test_…). When set, the
-   * /v1/connect/* routes are live; without it, the routes return
-   * 503 because the Stripe API client isn't configured.
+   * "true" mounts the settlement module (disputes, Stripe Connect,
+   * Stripe webhook; see src/settlement/). Anything else leaves it out
+   * and those paths answer 404. Settlement is an AAP extension, so the
+   * registry runs without it by default.
+   */
+  SETTLEMENT_ENABLED?: string;
+  /**
+   * Stripe secret key (sk_live_… or sk_test_…). With SETTLEMENT_ENABLED,
+   * the /v1/connect/* routes are live; without the key they return 503
+   * because the Stripe API client isn't configured.
    */
   STRIPE_SECRET_KEY?: string;
   /**
-   * Stripe webhook endpoint signing secret (whsec_…). Required for
-   * /v1/stripe/webhook to verify deliveries. Without it the route
+   * Stripe webhook endpoint signing secret (whsec_…). With
+   * SETTLEMENT_ENABLED, required for /v1/stripe/webhook to verify
+   * deliveries. Without it the route
    * returns 503 not_configured.
    */
   STRIPE_WEBHOOK_SECRET?: string;
@@ -165,17 +167,6 @@ export interface Env {
 }
 
 /**
- * Pull the bearer token out of an Authorization header value. Used
- * by the §L4 connect-503-after-auth pattern in this file; per-route
- * handlers carry their own copies under `routes/*.ts`.
- */
-function extractBearerHeader(header: string | undefined): string | undefined {
-  if (!header) return undefined;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match?.[1]?.trim();
-}
-
-/**
  * Returns true if `origin` matches any localhost / 127.0.0.1 host
  * regardless of port. Localhost is treated as "always trusted" so
  * `pnpm dev` works without explicit `DASHBOARD_ORIGINS` config.
@@ -225,16 +216,11 @@ export interface CreateApiOptions {
    */
   corsAllowList?: string[];
   /**
-   * Stripe API client. When absent, the /v1/connect/* routes return
-   * 503 not_configured. Production wires HttpStripeApiClient with
-   * STRIPE_SECRET_KEY; tests pass an in-memory mock.
+   * The settlement module (disputes, Stripe Connect, Stripe webhook).
+   * When absent, none of its routes is mounted and they answer 404.
+   * See src/settlement/index.ts.
    */
-  stripe?: StripeApiClient;
-  /**
-   * Stripe webhook verifier. When absent, /v1/stripe/webhook
-   * returns 503 not_configured. Tests pass a fixed-secret verifier.
-   */
-  stripeWebhookVerifier?: WebhookVerifier;
+  settlement?: SettlementOptions;
   /**
    * GitHub OAuth wiring. When all three (config, client, key) are
    * provided, /v1/auth/github/* is mounted. When any are missing,
@@ -275,8 +261,6 @@ export function createApi(options: CreateApiOptions = {}): Hono {
   const oidc = options.oidc;
   const nonceStore = options.nonceStore ?? new InMemoryNonceStore();
   const rateLimiter = options.rateLimiter;
-  const stripe = options.stripe;
-  const stripeWebhookVerifier = options.stripeWebhookVerifier;
   const app = new Hono();
 
   // Mount request-id correlation FIRST so 404s, errors, and every
@@ -384,64 +368,24 @@ export function createApi(options: CreateApiOptions = {}): Hono {
   // for fat capability schemas.
   app.use("/v1/agents", bodyLimit(tooLarge(64)));
   // Disputes, nonces, connect, stripe-webhook, oauth: all small
-  // structured bodies. 16 KB is generous.
-  app.use("/v1/disputes", bodyLimit(tooLarge(16)));
+  // structured bodies. 16 KB is generous. The settlement paths get a
+  // limit only when the module is mounted, so an unmounted path answers
+  // 404 whatever the body size.
   app.use("/v1/nonces/check", bodyLimit(tooLarge(16)));
-  app.use("/v1/connect/*", bodyLimit(tooLarge(16)));
-  app.use("/v1/stripe/webhook", bodyLimit(tooLarge(64)));
   app.use("/v1/auth/github/*", bodyLimit(tooLarge(16)));
+  if (options.settlement) {
+    app.use("/v1/disputes", bodyLimit(tooLarge(16)));
+    app.use("/v1/connect/*", bodyLimit(tooLarge(16)));
+    app.use("/v1/stripe/webhook", bodyLimit(tooLarge(64)));
+  }
 
   app.route("/v1/agents", createAgentsRouter({ storage, ownerAuth, oidc, rateLimiter }));
   app.route("/v1/audit", createAuditRouter(storage));
   app.route("/v1/conversations", createConversationsRouter({ storage, ownerAuth }));
-  app.route("/v1/disputes", createDisputesRouter({ storage, ownerAuth, rateLimiter }));
   app.route("/v1/nonces", createNoncesRouter({ ownerAuth, store: nonceStore, rateLimiter }));
 
-  if (stripe) {
-    app.route("/v1/connect", createConnectRouter({ storage, ownerAuth, stripe }));
-  } else {
-    // security-review-2026-05-07 §L4: check auth FIRST, then signal
-    // service-unavailable. Stripe-unconfigured dev candidates would
-    // otherwise leak that the route exists to anonymous probes.
-    // GET /v1/connect/accounts/:aid is the only intentionally public
-    // route under /connect/* (resolver-style lookup); keep that on
-    // the 503 short-circuit path.
-    app.all("/v1/connect/onboarding", async (c) => {
-      const bearer = extractBearerHeader(c.req.header("authorization"));
-      if (!bearer) {
-        return c.json({ error: "unauthorized", message: "missing bearer token" }, 401);
-      }
-      const ownerId = await ownerAuth.resolve(bearer);
-      if (!ownerId) {
-        return c.json({ error: "unauthorized", message: "invalid bearer token" }, 401);
-      }
-      return c.json({ error: "not_configured", message: "STRIPE_SECRET_KEY is not set" }, 503);
-    });
-    app.all("/v1/connect/account", async (c) => {
-      const bearer = extractBearerHeader(c.req.header("authorization"));
-      if (!bearer) {
-        return c.json({ error: "unauthorized", message: "missing bearer token" }, 401);
-      }
-      const ownerId = await ownerAuth.resolve(bearer);
-      if (!ownerId) {
-        return c.json({ error: "unauthorized", message: "invalid bearer token" }, 401);
-      }
-      return c.json({ error: "not_configured", message: "STRIPE_SECRET_KEY is not set" }, 503);
-    });
-    app.all("/v1/connect/*", (c) =>
-      c.json({ error: "not_configured", message: "STRIPE_SECRET_KEY is not set" }, 503),
-    );
-  }
-
-  if (stripeWebhookVerifier) {
-    app.route(
-      "/v1/stripe/webhook",
-      createStripeWebhookRouter({ storage, verifier: stripeWebhookVerifier }),
-    );
-  } else {
-    app.all("/v1/stripe/webhook", (c) =>
-      c.json({ error: "not_configured", message: "STRIPE_WEBHOOK_SECRET is not set" }, 503),
-    );
+  if (options.settlement) {
+    mountSettlement(app, { storage, ownerAuth, rateLimiter }, options.settlement);
   }
 
   const githubOauth = options.githubOauth;
@@ -566,20 +510,29 @@ export async function buildApp(env: Env): Promise<Hono> {
     );
   }
 
-  let stripe: StripeApiClient | undefined;
-  if (env.STRIPE_SECRET_KEY) {
-    stripe = new HttpStripeApiClient(env.STRIPE_SECRET_KEY);
-  } else {
+  let settlement: SettlementOptions | undefined;
+  if (env.SETTLEMENT_ENABLED === "true") {
+    settlement = {
+      storage: env.DB ? new D1SettlementStorage(env.DB) : new InMemorySettlementStorage(),
+    };
+    if (env.STRIPE_SECRET_KEY) {
+      settlement.stripe = new HttpStripeApiClient(env.STRIPE_SECRET_KEY);
+    } else {
+      console.warn(
+        "[cloud-api] STRIPE_SECRET_KEY missing — /v1/connect/* will return 503 not_configured",
+      );
+    }
+    if (env.STRIPE_WEBHOOK_SECRET) {
+      settlement.webhookVerifier = new HmacWebhookVerifier(env.STRIPE_WEBHOOK_SECRET);
+    } else {
+      console.warn(
+        "[cloud-api] STRIPE_WEBHOOK_SECRET missing — /v1/stripe/webhook will return 503",
+      );
+    }
+  } else if (env.STRIPE_SECRET_KEY || env.STRIPE_WEBHOOK_SECRET) {
     console.warn(
-      "[cloud-api] STRIPE_SECRET_KEY missing — /v1/connect/* will return 503 not_configured",
+      '[cloud-api] Stripe secrets are set but SETTLEMENT_ENABLED is not "true" — the settlement module is not mounted',
     );
-  }
-
-  let stripeWebhookVerifier: WebhookVerifier | undefined;
-  if (env.STRIPE_WEBHOOK_SECRET) {
-    stripeWebhookVerifier = new HmacWebhookVerifier(env.STRIPE_WEBHOOK_SECRET);
-  } else {
-    console.warn("[cloud-api] STRIPE_WEBHOOK_SECRET missing — /v1/stripe/webhook will return 503");
   }
 
   let githubOauth: CreateApiOptions["githubOauth"] | undefined;
@@ -632,8 +585,7 @@ export async function buildApp(env: Env): Promise<Hono> {
     nonceStore,
     rateLimiter,
     corsAllowList,
-    stripe,
-    stripeWebhookVerifier,
+    ...(settlement ? { settlement } : {}),
     ...(githubOauth ? { githubOauth } : {}),
   });
 }

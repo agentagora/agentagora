@@ -12,7 +12,7 @@
  *   error response inline without losing form state.
  *
  * Validation rules below mirror `parseFilingBody` in cloud-api's
- * `routes/disputes.ts`:
+ * `src/settlement/routes/disputes.ts`:
  *   - conversation_id, filer_aid, respondent_aid: non-empty strings
  *   - reason ∈ {non_delivery, wrong_output, fraud, other}
  *   - narrative ≤ 8192 chars (optional)

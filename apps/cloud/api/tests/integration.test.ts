@@ -30,8 +30,8 @@ import { createApi } from "../src/index.js";
 import { InMemoryNonceStore } from "../src/nonces.js";
 import { OidcIssuer } from "../src/oidc.js";
 import { InMemoryRateLimiter } from "../src/rate-limit.js";
+import { HmacWebhookVerifier, InMemorySettlementStorage } from "../src/settlement/index.js";
 import { InMemoryStorage } from "../src/storage.js";
-import { HmacWebhookVerifier } from "../src/stripe-webhook.js";
 import { MockStripeApiClient } from "./_mock-stripe.js";
 import {
   type AuditEventDraft,
@@ -85,6 +85,7 @@ const bobManifest = {
 interface Harness {
   app: ReturnType<typeof createApi>;
   storage: InMemoryStorage;
+  settlement: InMemorySettlementStorage;
   stripe: MockStripeApiClient;
   oidc: OidcIssuer;
   webhookSecret: string;
@@ -94,6 +95,7 @@ interface Harness {
 
 async function harness(): Promise<Harness> {
   const storage = new InMemoryStorage();
+  const settlement = new InMemorySettlementStorage();
   const ownerAuth = new StaticOwnerAuth({ "tok-alice": "alice", "tok-bob": "bob" });
   const oidc = await OidcIssuer.create({
     privateKey: new Uint8Array(32).fill(42),
@@ -113,13 +115,21 @@ async function harness(): Promise<Harness> {
     oidc,
     nonceStore,
     rateLimiter,
-    stripe,
-    stripeWebhookVerifier,
+    settlement: { storage: settlement, stripe, webhookVerifier: stripeWebhookVerifier },
   });
 
   const aliceKey = await generateSigningKey(1);
   const bobKey = await generateSigningKey(2);
-  return { app, storage, stripe, oidc, webhookSecret: WEBHOOK_SECRET, aliceKey, bobKey };
+  return {
+    app,
+    storage,
+    settlement,
+    stripe,
+    oidc,
+    webhookSecret: WEBHOOK_SECRET,
+    aliceKey,
+    bobKey,
+  };
 }
 
 async function publishManifest(
@@ -235,7 +245,7 @@ describe("M2 end-to-end happy path", () => {
       },
     });
     expect(wh.status).toBe(200);
-    const aliceAccount = await h.storage.getStripeAccountByOwner("alice");
+    const aliceAccount = await h.settlement.getStripeAccountByOwner("alice");
     expect(aliceAccount?.chargesEnabled).toBe(true);
 
     // Step 5 — Bob calls Alice off-cloud; alice ingests her chain of
