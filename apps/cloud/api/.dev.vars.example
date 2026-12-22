@@ -24,7 +24,11 @@ OIDC_ISSUER="http://localhost:8787"
 # Optional. If unset, the kid is derived from sha256(pubkey).
 # OIDC_KID="local-dev-key-1"
 
-# ----- Optional: Stripe Connect (skip if you're not testing payouts) -----
+# ----- Optional: settlement extension (disputes, Stripe Connect) -----
+# Settlement is not part of the AAP core. Its routes (/v1/disputes,
+# /v1/connect/*, /v1/stripe/webhook) are mounted only when this is "true";
+# otherwise they answer 404 and the Stripe values below are ignored.
+# SETTLEMENT_ENABLED="true"
 # Test-mode secret key (starts with sk_test_). NEVER paste sk_live_ here.
 # STRIPE_SECRET_KEY="sk_test_..."
 # Webhook signing secret printed by `stripe listen --forward-to localhost:8787/v1/stripe/webhook`.

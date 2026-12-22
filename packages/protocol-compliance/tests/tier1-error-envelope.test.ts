@@ -78,7 +78,7 @@ describe.skipIf(!enabled)("Tier 1 · Error envelope", () => {
     expect(Array.isArray(body.events), "200-empty MUST carry `events: []`").toBe(true);
   });
 
-  it("404 from /v1/disputes/:id MUST emit `not_found`", async () => {
+  it.skipIf(!cfg.settlement)("404 from /v1/disputes/:id MUST emit `not_found`", async () => {
     const id = "disp-compliance-suite-intentionally-missing";
     const res = await probe(`${cfg.baseUrl}/v1/disputes/${id}`);
     expect(res.status, `GET /v1/disputes/${id} MUST be 404 on miss`).toBe(404);
@@ -92,7 +92,7 @@ describe.skipIf(!enabled)("Tier 1 · Error envelope", () => {
     const probes = [
       `${cfg.baseUrl}/v1/agents/aid:agentagora:compliance-suite/missing`,
       `${cfg.baseUrl}/v1/conversations/missing-conv`,
-      `${cfg.baseUrl}/v1/disputes/missing-disp`,
+      ...(cfg.settlement ? [`${cfg.baseUrl}/v1/disputes/missing-disp`] : []),
     ];
     for (const url of probes) {
       const res = await probe(url);

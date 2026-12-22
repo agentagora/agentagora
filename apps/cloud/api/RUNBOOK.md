@@ -207,9 +207,10 @@ pnpm --filter @agentagora/cloud-api deploy
 ```bash
 URL=https://agentagora-cloud-api.<account>.workers.dev
 NEW=<new>; OLD=<old>
-curl -s -o /dev/null -w "new=%{http_code}\n" -H "Authorization: Bearer $NEW" "$URL/v1/disputes/__probe__"
-curl -s -o /dev/null -w "old=%{http_code}\n" -H "Authorization: Bearer $OLD" "$URL/v1/disputes/__probe__"
-# new=404 (auth passed, dispute not found); old=401.
+OWNER=<the owner id both tokens map to>
+curl -s -o /dev/null -w "new=%{http_code}\n" -H "Authorization: Bearer $NEW" "$URL/v1/agents?owner=$OWNER"
+curl -s -o /dev/null -w "old=%{http_code}\n" -H "Authorization: Bearer $OLD" "$URL/v1/agents?owner=$OWNER"
+# new=200 (auth passed); old=401.
 ```
 
 **Rollback.** `wrangler secret put OWNER_TOKENS` with the previous list and redeploy. There is no persisted history — keep the previous list in your password vault until the new one is confirmed.
@@ -248,6 +249,8 @@ curl -s "$URL/.well-known/jwks.json" | python3 -m json.tool
 ---
 
 ### 2.3 `STRIPE_SECRET_KEY`
+
+Settlement module only: §2.3 and §2.4 matter only on a deploy with `SETTLEMENT_ENABLED="true"`.
 
 **When.** Suspected leak; rolling a Stripe restricted key; switching modes (`sk_test_…` ↔ `sk_live_…`).
 

@@ -11,6 +11,7 @@
 
 import type { ReactNode } from "react";
 import { requireOwner } from "../../lib/auth";
+import { settlementEnabled } from "../../lib/settlement";
 import { DashboardChrome } from "./_chrome";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
@@ -22,5 +23,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       : session.ownerLabel;
   const provider = session.provider === "github" ? "github" : undefined;
 
-  return <DashboardChrome user={{ label, provider }}>{children}</DashboardChrome>;
+  return (
+    <DashboardChrome user={{ label, provider }} settlement={settlementEnabled()}>
+      {children}
+    </DashboardChrome>
+  );
 }

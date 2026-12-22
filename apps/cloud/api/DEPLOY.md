@@ -59,7 +59,7 @@ Every secret is set via `wrangler secret put <NAME>`. Re-running with the same n
 |---|---|
 | `OWNER_TOKENS` | Clients re-authenticate with the new bearer; old bearers stop working at next request |
 | `OIDC_SIGNING_KEY` | All issued JWTs become invalid at next verify; consumers must refetch JWKS |
-| `STRIPE_SECRET_KEY` | New Connect-account creations use the new key; existing accounts unaffected |
+| `STRIPE_SECRET_KEY` (settlement module only) | New Connect-account creations use the new key; existing accounts unaffected |
 | `STRIPE_WEBHOOK_SECRET` | Stripe-side: regenerate signing secret in the dashboard; paste it back |
 | `GITHUB_CLIENT_SECRET` | Existing OAuth-issued bearers stay valid (stored in `oauth_sessions`, not derived from the secret); only new sign-ins use the new value |
 | `DASHBOARD_COOKIE_SECRET` | All active dashboard sessions invalidated at next request |

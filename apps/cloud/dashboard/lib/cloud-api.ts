@@ -329,7 +329,7 @@ export async function getStripeAccount(bearer: string): Promise<StripeAccountRes
  * can fetch chains without coordinating credentials).
  *
  * The wire shape mirrors `disputeView()` in cloud-api's
- * `routes/disputes.ts`. Optional fields are populated only when the
+ * `src/settlement/routes/disputes.ts`. Optional fields are populated only when the
  * record carries them.
  */
 export interface DisputeResponse {

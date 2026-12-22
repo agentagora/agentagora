@@ -127,7 +127,7 @@ describe.skipIf(!tier2Enabled)("Tier 2 · Authenticated read paths", () => {
   });
 
   // ── /v1/disputes?filer= / ?respondent= ───────────────────────────
-  describe("GET /v1/disputes (owner-scoped queries)", () => {
+  describe.skipIf(!cfg.settlement)("GET /v1/disputes (owner-scoped queries)", () => {
     it("MUST return 401 on missing bearer with `?filer=`", async () => {
       const aid = cfg.testOwnedAid || "aid:agentagora:any/agent";
       const res = await probe(`${cfg.baseUrl}/v1/disputes?filer=${encodeURIComponent(aid)}`);
@@ -162,7 +162,7 @@ describe.skipIf(!tier2Enabled)("Tier 2 · Authenticated read paths", () => {
   // candidate has Stripe wired. Valid-bearer Stripe-unconfigured
   // dev candidates still surface 503 — that's the only signal of
   // a dev-mode setup.
-  describe("GET /v1/connect/account", () => {
+  describe.skipIf(!cfg.settlement)("GET /v1/connect/account", () => {
     it("MUST 401 on missing bearer (auth check precedes service-availability)", async () => {
       const res = await probe(`${cfg.baseUrl}/v1/connect/account`);
       expect(res.status, "missing bearer MUST 401 (not 503)").toBe(401);

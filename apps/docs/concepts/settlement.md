@@ -61,6 +61,8 @@ A capability's `pricing` and `accepts` state its payment terms. They belong to t
 
 Disputes and the council are not specified for v0.3. See [Disputes](/concepts/disputes).
 
+The reference registry serves its settlement routes (Stripe Connect onboarding, the Stripe webhook, dispute intake) only when `SETTLEMENT_ENABLED="true"`, and the dashboard shows its dispute, earnings and onboarding pages under the same setting. See [Cloud API](/cloud-api).
+
 ## Read on
 
 - [Settlement extension draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-ext-settlement.md)

@@ -94,7 +94,7 @@ When a spec clause changes, update both `AAP-spec.md` and the matching row here.
 | Spec line | Level | Requirement | Test |
 |---|---|---|---|
 | `AAP-spec.md:517` | MAY | KYC enforcement: per-jurisdiction MAY be enforced by Cloud above protocol | `apps/cloud/api/tests/connect.test.ts` (Stripe Connect flow) |
-| `AAP-spec.md:523` | MUST | Both parties MUST verify settlement-channel readiness before transitioning to `ACCEPTED` | `tier2-auth.test.ts` (`/v1/connect/account` 401/200/404 readiness states) |
+| `AAP-spec.md:523` | MUST | Both parties MUST verify settlement-channel readiness before transitioning to `ACCEPTED` | `tier2-auth.test.ts` (`/v1/connect/account` 401/200/404 readiness states; runs only with `AAP_TEST_SETTLEMENT=1`, since settlement is an extension in the v0.3 draft) |
 | `AAP-spec.md:527` | SHALL NOT | Capabilities with `pricing: free` SHALL NOT trigger settlement | **Not yet tested** — depends on responder-side enforcement; covered by SDK-level tests at M5 USDC integration when a paid+free side-by-side flow exists. |
 | (channel codes) | MUST | Channel IDs MUST match `SettlementChannelIds` enum (`stripe-fiat`, `usdc-base`) | `packages/protocol/tests/api-surface.test.ts` (snapshot) + `packages/protocol/tests/json-schema-lock.test.ts` |
 

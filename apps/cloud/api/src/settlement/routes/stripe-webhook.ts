@@ -21,12 +21,12 @@
  */
 
 import { Hono } from "hono";
-import { getRequestId } from "../_request-id.js";
-import type { RefundRecord, Storage, StripeAccountRecord } from "../storage.js";
+import { getRequestId } from "../../_request-id.js";
+import type { RefundRecord, SettlementStorage, StripeAccountRecord } from "../storage.js";
 import type { StripeEvent, WebhookVerifier } from "../stripe-webhook.js";
 
 interface RouterDeps {
-  storage: Storage;
+  storage: SettlementStorage;
   verifier: WebhookVerifier;
   now?: () => Date;
 }
@@ -73,7 +73,11 @@ export function createStripeWebhookRouter({
   return router;
 }
 
-async function dispatch(event: StripeEvent, storage: Storage, now: () => Date): Promise<string> {
+async function dispatch(
+  event: StripeEvent,
+  storage: SettlementStorage,
+  now: () => Date,
+): Promise<string> {
   switch (event.type) {
     case "account.updated":
       return handleAccountUpdated(event, storage, now);
@@ -86,7 +90,7 @@ async function dispatch(event: StripeEvent, storage: Storage, now: () => Date): 
 
 async function handleAccountUpdated(
   event: StripeEvent,
-  storage: Storage,
+  storage: SettlementStorage,
   now: () => Date,
 ): Promise<string> {
   const obj = event.data.object as Record<string, unknown>;
@@ -130,7 +134,7 @@ function pickBool(value: unknown, fallback: boolean): boolean {
  */
 async function handleChargeRefunded(
   event: StripeEvent,
-  storage: Storage,
+  storage: SettlementStorage,
   now: () => Date,
 ): Promise<string> {
   const charge = event.data.object as Record<string, unknown>;

@@ -79,7 +79,7 @@ async function setup(): Promise<Fixture> {
   const bobKey = await generateSigningKey(2);
   const storage = new InMemoryStorage();
   const ownerAuth = new StaticOwnerAuth({ [ALICE_TOKEN]: "alice", [BOB_TOKEN]: "bob" });
-  const app = createApi({ storage, ownerAuth });
+  const app = createApi({ storage, ownerAuth, settlement: {} });
   await publish(app, ALICE_TOKEN, manifest(ALICE_AID, "Reviews PRs"), aliceKey);
   await publish(app, ALICE_TOKEN, manifest(ALICE_AID_2, "Translates text"), aliceKey);
   await publish(app, BOB_TOKEN, manifest(BOB_AID, "Sells widgets"), bobKey);

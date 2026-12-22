@@ -11,7 +11,8 @@
 import { AuditEventSchema, ManifestSchema } from "@agentagora/protocol";
 import { beforeEach, describe, expect, it } from "vitest";
 import { D1Storage } from "../src/d1-storage.js";
-import type { AgentRecord, DisputeRecord } from "../src/storage.js";
+import { D1SettlementStorage, type DisputeRecord } from "../src/settlement/index.js";
+import type { AgentRecord } from "../src/storage.js";
 import { createMockD1 } from "./_d1-mock.js";
 
 type ManifestInput = Parameters<typeof ManifestSchema.parse>[0];
@@ -308,6 +309,14 @@ describe("D1Storage", () => {
       expect(a?.lastSeenAt).toBe("2026-05-01T00:00:01.000Z");
       expect(a?.latestEventType).toBe("settlement.completed");
     });
+  });
+});
+
+describe("D1SettlementStorage", () => {
+  let storage: D1SettlementStorage;
+
+  beforeEach(() => {
+    storage = new D1SettlementStorage(createMockD1());
   });
 
   describe("disputes", () => {

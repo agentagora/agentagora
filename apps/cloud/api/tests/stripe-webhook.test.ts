@@ -12,8 +12,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { StaticOwnerAuth } from "../src/auth.js";
 import { createApi } from "../src/index.js";
+import { HmacWebhookVerifier, InMemorySettlementStorage } from "../src/settlement/index.js";
 import { InMemoryStorage } from "../src/storage.js";
-import { HmacWebhookVerifier } from "../src/stripe-webhook.js";
 import { MockStripeApiClient } from "./_mock-stripe.js";
 
 const SECRET = "whsec_test_secret";
@@ -109,11 +109,15 @@ describe("HmacWebhookVerifier (direct)", () => {
 
 describe("POST /v1/stripe/webhook (HTTP)", () => {
   function setup() {
-    const storage = new InMemoryStorage();
+    const storage = new InMemorySettlementStorage();
     const ownerAuth = new StaticOwnerAuth({ "tok-alice": "alice" });
     const verifier = new HmacWebhookVerifier(SECRET);
     const stripe = new MockStripeApiClient();
-    const app = createApi({ storage, ownerAuth, stripe, stripeWebhookVerifier: verifier });
+    const app = createApi({
+      storage: new InMemoryStorage(),
+      ownerAuth,
+      settlement: { storage, stripe, webhookVerifier: verifier },
+    });
     return { app, storage, stripe };
   }
 
@@ -247,10 +251,14 @@ function chargeRefundedEvent(
 
 describe("POST /v1/stripe/webhook — charge.refunded", () => {
   function setup() {
-    const storage = new InMemoryStorage();
+    const storage = new InMemorySettlementStorage();
     const ownerAuth = new StaticOwnerAuth({});
     const verifier = new HmacWebhookVerifier(SECRET);
-    const app = createApi({ storage, ownerAuth, stripeWebhookVerifier: verifier });
+    const app = createApi({
+      storage: new InMemoryStorage(),
+      ownerAuth,
+      settlement: { storage, webhookVerifier: verifier },
+    });
     return { app, storage };
   }
 
@@ -361,7 +369,7 @@ describe("POST /v1/stripe/webhook — charge.refunded", () => {
 describe("/v1/stripe/webhook with no verifier configured", () => {
   it("returns 503 not_configured", async () => {
     const ownerAuth = new StaticOwnerAuth({});
-    const app = createApi({ ownerAuth });
+    const app = createApi({ ownerAuth, settlement: {} });
     const res = await app.request("/v1/stripe/webhook", {
       method: "POST",
       headers: { "content-type": "application/json" },

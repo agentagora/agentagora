@@ -22,7 +22,8 @@ import { InMemoryStorage } from "../src/storage.js";
 function setup() {
   const storage = new InMemoryStorage();
   const ownerAuth = new StaticOwnerAuth({ "tok-alice": "alice" });
-  const app = createApi({ storage, ownerAuth });
+  // Mount settlement so the dispute probes reach the real handler.
+  const app = createApi({ storage, ownerAuth, settlement: {} });
   return { app };
 }
 

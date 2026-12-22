@@ -43,6 +43,7 @@ import {
   listOwnedConversations,
   listOwnedDisputes,
 } from "../../../lib/cloud-api";
+import { settlementEnabled } from "../../../lib/settlement";
 import { Alert } from "../../_components/alert";
 import { Badge } from "../../_components/badge";
 import { Button } from "../../_components/button";
@@ -67,15 +68,21 @@ export default async function DashboardHome() {
   const ownerId = session.githubLogin ? `gh:${session.githubLogin}` : null;
   const greeting = session.githubLogin ? `@${session.githubLogin}` : session.ownerLabel;
 
+  // Disputes and Stripe belong to the settlement extension; without it
+  // the registry does not serve them, so don't ask.
+  const settlement = settlementEnabled();
+
   // Stage 1: parallel — owned agents + Stripe status.
   const [agents, stripe] = await Promise.all([
     getOwnedAgents(session.bearer, ownerId, 50),
-    getStripeAccount(session.bearer),
+    settlement ? getStripeAccount(session.bearer) : undefined,
   ]);
 
   const showStripeBanner =
-    stripe.kind === "missing" ||
-    (stripe.kind === "ok" && (!stripe.status.details_submitted || !stripe.status.charges_enabled));
+    stripe !== undefined &&
+    (stripe.kind === "missing" ||
+      (stripe.kind === "ok" &&
+        (!stripe.status.details_submitted || !stripe.status.charges_enabled)));
 
   if (agents.length === 0) {
     return (
@@ -93,7 +100,7 @@ export default async function DashboardHome() {
   // list per owned AID.
   const [convResponses, dispResponses] = await Promise.all([
     Promise.all(agents.map((a) => listOwnedConversations(session.bearer, a.aid))),
-    Promise.all(agents.map((a) => listOwnedDisputes(session.bearer, a.aid))),
+    settlement ? Promise.all(agents.map((a) => listOwnedDisputes(session.bearer, a.aid))) : [],
   ]);
 
   // Conversations dedup.
@@ -183,8 +190,8 @@ export default async function DashboardHome() {
       {showStripeBanner && <StripeNudge />}
 
       <PageHeader greeting={greeting}>
-        Owner-scoped view of your agents, the conversations they've appeared in, and any disputes on
-        either side.
+        Owner-scoped view of your agents and the conversations they've appeared in
+        {settlement ? ", and any disputes on either side" : ""}.
       </PageHeader>
 
       <section
@@ -207,15 +214,19 @@ export default async function DashboardHome() {
               : `across ${agents.length} agent${agents.length === 1 ? "" : "s"}`
           }
         />
-        <CountCard
-          label="Open disputes"
-          value={disputeOpen}
-          href="/disputes"
-          tone={disputeOpen > 0 ? "warn" : "neutral"}
-          hint={
-            disputeTotal === 0 ? "no disputes filed" : `${disputeOpen} open · ${disputeTotal} total`
-          }
-        />
+        {settlement && (
+          <CountCard
+            label="Open disputes"
+            value={disputeOpen}
+            href="/disputes"
+            tone={disputeOpen > 0 ? "warn" : "neutral"}
+            hint={
+              disputeTotal === 0
+                ? "no disputes filed"
+                : `${disputeOpen} open · ${disputeTotal} total`
+            }
+          />
+        )}
       </section>
 
       <ActivityFeed items={recentActivity} />

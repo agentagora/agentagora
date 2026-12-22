@@ -48,5 +48,7 @@
   ]
   // Still pending:
   //   - R2 bucket for long-term audit log storage
-  //   - secrets: STRIPE_SECRET_KEY (M2 Phase 4)
+  //   - settlement extension: set the var SETTLEMENT_ENABLED="true" and the
+  //     secrets STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET to mount
+  //     /v1/disputes, /v1/connect/* and /v1/stripe/webhook (src/settlement/)
 }

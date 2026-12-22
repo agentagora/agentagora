@@ -188,7 +188,7 @@ The reference responder sends neither, because it has no payment check. `Settlem
 | Refund wrapper | `CallRefundedError`: the call's error, with `escrowId`, `refundTxId` and `refundError` |
 | Manifest fields (§5) | `settlementTerms(capability)`, `checkManifestTerms(manifest)`, `PricingSchema`, `SettlementTermsSchema`. Also importable from `@agentagora/settlement/terms`, which loads no channel and no payment SDK |
 
-The reference registry's Stripe Connect onboarding, webhook and dispute routes, and the dashboard pages for them, are still part of the registry application. They are not part of either package.
+The reference registry keeps its settlement routes (Stripe Connect onboarding, the Stripe webhook, dispute intake) in a separate module, `apps/cloud/api/src/settlement/`, which it mounts only when `SETTLEMENT_ENABLED` is `"true"`. Without it, those paths answer 404 like any unknown path. The dashboard shows its dispute, earnings and onboarding pages under the same setting.
 
 ---
 

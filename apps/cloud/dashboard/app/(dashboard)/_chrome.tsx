@@ -26,6 +26,8 @@ interface RawNavItem {
   href: string;
   label: string;
   iconName: NavIconName;
+  /** Shown only when the settlement extension is enabled. */
+  settlement?: boolean;
 }
 
 const NAV_GROUPS: ReadonlyArray<{ heading?: string; items: ReadonlyArray<RawNavItem> }> = [
@@ -35,14 +37,14 @@ const NAV_GROUPS: ReadonlyArray<{ heading?: string; items: ReadonlyArray<RawNavI
       { href: "/home", label: "Dashboard", iconName: "dashboard" },
       { href: "/agents", label: "Agents", iconName: "agents" },
       { href: "/conversations", label: "Conversations", iconName: "conversations" },
-      { href: "/disputes", label: "Disputes", iconName: "disputes" },
+      { href: "/disputes", label: "Disputes", iconName: "disputes", settlement: true },
     ],
   },
   {
     heading: "Payments",
     items: [
-      { href: "/earnings", label: "Earnings", iconName: "earnings" },
-      { href: "/onboarding", label: "Onboarding", iconName: "onboarding" },
+      { href: "/earnings", label: "Earnings", iconName: "earnings", settlement: true },
+      { href: "/onboarding", label: "Onboarding", iconName: "onboarding", settlement: true },
     ],
   },
   {
@@ -63,21 +65,28 @@ export interface DashboardChromeUser {
 
 interface Props {
   user: DashboardChromeUser;
+  /** Whether to show the settlement extension's pages. */
+  settlement: boolean;
   children: ReactNode;
 }
 
-export function DashboardChrome({ user, children }: Props) {
+export function DashboardChrome({ user, settlement, children }: Props) {
   const pathname = usePathname() ?? "";
 
   const nav: NavGroup[] = NAV_GROUPS.map((group) => ({
     heading: group.heading,
-    items: group.items.map((item) => ({
-      href: item.href,
-      label: item.label,
-      icon: <NavIcon name={item.iconName} />,
-      active: pathname === item.href || pathname.startsWith(`${item.href}/`),
-    })),
-  }));
+    items: group.items.filter((item) => settlement || !item.settlement),
+  }))
+    .filter((group) => group.items.length > 0)
+    .map((group) => ({
+      heading: group.heading,
+      items: group.items.map((item) => ({
+        href: item.href,
+        label: item.label,
+        icon: <NavIcon name={item.iconName} />,
+        active: pathname === item.href || pathname.startsWith(`${item.href}/`),
+      })),
+    }));
 
   return (
     <DashboardShell

@@ -65,7 +65,7 @@ You'll create this in §4. You can skip it if you don't intend to deploy the das
 
 ### 1.4 Stripe account (optional — only if you want settlement)
 
-Required only if you want `/v1/connect/*` and `/v1/stripe/webhook` to return real responses. Without Stripe configured, those endpoints return `503 not_configured` and the rest of the API works normally. Sign up at [stripe.com/register](https://stripe.com/register) if you want it; details in §5.
+Required only if you want settlement: disputes, `/v1/connect/*` and `/v1/stripe/webhook`. Settlement is an AAP extension, so the reference registry leaves it out unless `SETTLEMENT_ENABLED="true"`; without it those routes answer `404`. With it but without Stripe configured, `/v1/connect/*` and `/v1/stripe/webhook` return `503 not_configured`. The rest of the API works normally either way. Sign up at [stripe.com/register](https://stripe.com/register) if you want it; details in §5.
 
 ### 1.5 What you should have collected before §2
 
@@ -208,7 +208,7 @@ On the app settings page, click **Generate a new client secret**. GitHub will sh
 
 ## §5. Stripe Connect platform (optional)
 
-Skip this section if you don't intend to support settlement on this deploy. `/v1/connect/*` will return `503 not_configured` and the rest of the API works normally.
+Skip this section if you don't intend to support settlement on this deploy. Without `SETTLEMENT_ENABLED="true"` the settlement routes (`/v1/disputes`, `/v1/connect/*`, `/v1/stripe/webhook`) answer `404` and the rest of the API works normally.
 
 ### 5.1 Activate Connect on your Stripe account
 
@@ -330,7 +330,9 @@ pnpm --filter @agentagora/cloud-api exec wrangler secret put GITHUB_CLIENT_SECRE
 # Optional — only if your callback URL differs from the OAuth app default:
 # pnpm --filter @agentagora/cloud-api exec wrangler secret put GITHUB_REDIRECT_URI
 
-# REQUIRED IF YOU USE STRIPE (skip if §5 was skipped)
+# REQUIRED IF YOU USE SETTLEMENT (skip if §5 was skipped)
+# Also set the plain var SETTLEMENT_ENABLED = "true" under "vars" in
+# wrangler.jsonc (it is not a secret), and in the dashboard's environment.
 
 pnpm --filter @agentagora/cloud-api exec wrangler secret put STRIPE_SECRET_KEY
 # Paste a sk_test_… key (or sk_live_… once you go live)
@@ -408,7 +410,7 @@ If it passes, the cloud-api is live and protocol-compliant for read paths. Compl
 
 ## §7. Dashboard deploy (optional)
 
-The dashboard is a Next.js 15 app under `apps/cloud/dashboard/`. It is **not required** for an AAP-compliant cloud — the API stands alone, and clients can publish via the SDK or `curl`. The dashboard is operator polish: a browser UI for sign-in, publishing, viewing the catalog, and managing earnings/disputes.
+The dashboard is a Next.js 15 app under `apps/cloud/dashboard/`. It is **not required** for an AAP-compliant cloud — the API stands alone, and clients can publish via the SDK or `curl`. The dashboard is operator polish: a browser UI for sign-in, publishing and viewing the catalog, and, with `SETTLEMENT_ENABLED="true"` in its environment, managing earnings and disputes.
 
 > **Honest status (2026-05-24).** The dashboard does not currently ship a Cloudflare Pages adapter (`@cloudflare/next-on-pages`). Three options for self-hosters:
 >
@@ -493,6 +495,8 @@ AAP_BASE_URL=https://<your-cloud-url> \
 ```
 
 Tier 1 tests `/healthz`, `/.well-known/jwks.json`, `/v1/agents` listing/lookup, and the error envelope shape. No writes; safe against production.
+
+If you set `SETTLEMENT_ENABLED="true"`, add `AAP_TEST_SETTLEMENT=1` to this and the following runs; without it the dispute and `/v1/connect/*` probes are skipped.
 
 Tier 1 alone has 15 tests. They should all pass on a correctly-deployed cloud-api. Common failures:
 

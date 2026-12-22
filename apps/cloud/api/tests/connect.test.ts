@@ -22,6 +22,7 @@
 import { describe, expect, it } from "vitest";
 import { StaticOwnerAuth } from "../src/auth.js";
 import { createApi } from "../src/index.js";
+import { InMemorySettlementStorage } from "../src/settlement/index.js";
 import { InMemoryStorage } from "../src/storage.js";
 import { MockStripeApiClient } from "./_mock-stripe.js";
 
@@ -41,8 +42,13 @@ function setup(options: SetupOptions = {}) {
   const ownerAuth = new StaticOwnerAuth({ "tok-alice": "alice", "tok-bob": "bob" });
   const stripe =
     options.stripe === null ? undefined : (options.stripe ?? new MockStripeApiClient());
-  const app = createApi({ storage, ownerAuth, stripe });
-  return { app, storage, ownerAuth, stripe };
+  const settlement = new InMemorySettlementStorage();
+  const app = createApi({
+    storage,
+    ownerAuth,
+    settlement: { storage: settlement, ...(stripe ? { stripe } : {}) },
+  });
+  return { app, storage, settlement, ownerAuth, stripe };
 }
 
 async function postOnboarding(
@@ -67,7 +73,7 @@ const validBody: OnboardingBody = {
 
 describe("POST /v1/connect/onboarding — happy path", () => {
   it("creates a Stripe account on first call and returns the onboarding link (201)", async () => {
-    const { app, storage, stripe } = setup();
+    const { app, settlement, stripe } = setup();
     const res = await postOnboarding(app, validBody);
     expect(res.status).toBe(201);
     const body = (await res.json()) as {
@@ -86,7 +92,7 @@ describe("POST /v1/connect/onboarding — happy path", () => {
     expect(stripe?.createLinkCalls).toHaveLength(1);
     expect(stripe?.createLinkCalls[0]?.return_url).toBe(validBody.return_url);
 
-    const stored = await storage.getStripeAccountByOwner("alice");
+    const stored = await settlement.getStripeAccountByOwner("alice");
     expect(stored?.stripeAccountId).toBe(body.account_id);
   });
 
@@ -168,10 +174,10 @@ describe("POST /v1/connect/onboarding — rejection paths", () => {
 
   it("502 when Stripe createAccountLink fails after account exists", async () => {
     const stripe = new MockStripeApiClient();
-    const { app, storage } = setup({ stripe });
+    const { app, settlement } = setup({ stripe });
     // Pre-seed the account so the route only hits createAccountLink.
     await postOnboarding(app, validBody);
-    expect(await storage.getStripeAccountByOwner("alice")).toBeDefined();
+    expect(await settlement.getStripeAccountByOwner("alice")).toBeDefined();
 
     stripe.createLinkCalls.length = 0; // reset
     const failingStripe = stripe as MockStripeApiClient & { failNextCreateLink?: Error };
@@ -264,7 +270,7 @@ describe("GET /v1/connect/accounts/:aid (public)", () => {
   });
 
   it("200 with the account_id once onboarding has completed", async () => {
-    const { app, storage, stripe } = setup();
+    const { app, storage, settlement, stripe } = setup();
     // Seed an alice-owned agent and an onboarded alice account.
     await storage.putAgent({
       manifest: {
@@ -292,9 +298,9 @@ describe("GET /v1/connect/accounts/:aid (public)", () => {
     const onboard = await postOnboarding(app, validBody, "tok-alice");
     const onboardBody = (await onboard.json()) as { account_id: string };
     // Mark alice's account as onboarded by updating storage.
-    const account = await storage.getStripeAccountByOwner("alice");
+    const account = await settlement.getStripeAccountByOwner("alice");
     if (!account) throw new Error("setup: account missing");
-    await storage.upsertStripeAccount({ ...account, chargesEnabled: true });
+    await settlement.upsertStripeAccount({ ...account, chargesEnabled: true });
     // (stripe mock isn't strictly needed past this point — keep in
     // scope so the test reads naturally if we extend it.)
     void stripe;
