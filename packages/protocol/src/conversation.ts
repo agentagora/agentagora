@@ -1,8 +1,11 @@
 /**
- * Conversation FSM states. Mirrors AAP-spec section 7.
+ * Conversation status values, as the SDK reports them on a conversation
+ * snapshot and in the `status` of `aap.conversation.archived`.
  *
- * Implementations are responsible for enforcing legal transitions;
- * the protocol package only declares the type space.
+ * v0.2 also defined a state machine over these values (legal transitions
+ * driven by handshake, progress, completion and acknowledgement messages).
+ * Those messages were never implemented, and the v0.3 draft removes the
+ * state machine (§6), so no transition table is exported.
  */
 
 export const ConversationStatuses = {
@@ -18,20 +21,3 @@ export const ConversationStatuses = {
 } as const;
 
 export type ConversationStatus = (typeof ConversationStatuses)[keyof typeof ConversationStatuses];
-
-/** Legal transitions per spec section 7. Used by validators. */
-export const LegalTransitions: Record<ConversationStatus, readonly ConversationStatus[]> = {
-  initiated: ["accepted", "cancelled"],
-  accepted: ["executing", "cancelled", "disputed"],
-  executing: ["completed", "disputed"],
-  completed: ["settled", "disputed"],
-  settled: ["archived"],
-  disputed: ["resolved"],
-  resolved: ["archived"],
-  archived: [],
-  cancelled: ["archived"],
-};
-
-export function canTransition(from: ConversationStatus, to: ConversationStatus): boolean {
-  return LegalTransitions[from].includes(to);
-}

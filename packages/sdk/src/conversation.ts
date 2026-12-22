@@ -1,8 +1,8 @@
 /**
  * Runtime representation of an in-flight or archived conversation.
  *
- * Mirrors the Conversation FSM in @agentagora/protocol but adds
- * runtime fields like `result`, `error`, `audit`. Returned from
+ * Its `status` takes a value from `ConversationStatuses` in
+ * @agentagora/protocol. It adds runtime fields like `result`, `error`, `audit`. Returned from
  * `client.callRich()` and `client.conversations()`.
  */
 

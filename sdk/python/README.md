@@ -57,7 +57,7 @@ agentagora/
   manifest.py          Pydantic models for capability manifests
   identity.py          AID URI parsing + KeyStore (Ed25519)
   signing.py           Envelope signing (Ed25519 over JCS)
-  conversation.py      Conversation FSM types
+  conversation.py      Conversation types
   audit.py             Local-first signed audit log
   settlement.py        SettlementChannel ABC + Stripe/USDC stubs
   registry.py          AID resolver and registry client

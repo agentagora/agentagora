@@ -108,5 +108,8 @@ class Agent:
 
     def progress(self) -> Any:
         """Returns an async context manager for emitting progress events
-        from inside a capability."""
+        from inside a capability.
+
+        Deprecated: AAP defines no progress message (v0.3 draft §6).
+        """
         raise NotImplementedError("Agent.progress — implemented in M1")

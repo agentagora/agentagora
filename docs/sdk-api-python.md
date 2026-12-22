@@ -110,7 +110,7 @@ result = await client.call(
 print(result["comments"])
 ```
 
-The `call()` method does: AID resolution, identity verification, handshake, escrow funding, invocation, completion handling, acknowledgement, and audit log writing.
+The `call()` method does: AID resolution, identity verification, escrow funding when a payment is requested, invocation, receipt verification, and audit log writing.
 
 ---
 
@@ -160,7 +160,7 @@ class AgentAgoraClient:
         timeout: float | None = None,
         max_price: Decimal | str | None = None,
         channel: str | None = None,         # force specific settlement channel
-        on_progress: Callable[[Progress], None] | None = None,
+        on_progress: Callable[[Progress], None] | None = None,  # deprecated: AAP has no progress message
         **kwargs,                           # capability inputs
     ) -> dict: ...
 
@@ -319,6 +319,8 @@ class ContractReview: ...
 ```
 
 ### 4.4 Progress reporting from inside a capability
+
+> Deprecated. AAP defines no progress message; the v0.3 draft leaves long-running work to the transport (§6). Kept as a record of the M1 design.
 
 ```python
 @capability(price="2.00 USD", sla_p99_ms=600_000)
@@ -538,9 +540,9 @@ To keep the surface small and shippable in M1:
 
 - ❌ Multi-party conversations (≥3 agents). Strictly bilateral.
 - ❌ MCP server adapter (`mount_mcp_server`). Defer to M3.
-- ❌ Built-in token-streaming output (only `aap.progress` checkpoints).
+- ❌ Built-in token-streaming output.
 - ❌ Pluggable serialization (only JSON+JCS).
-- ❌ Negotiated pricing UI helpers (use raw handshake API).
+- ❌ Negotiated pricing UI helpers.
 - ❌ Federated registry resolution beyond a single hop.
 
 These are tracked as future work in [PRD.md §15](PRD.md).

@@ -1,7 +1,8 @@
 """Conversation types — the SDK's view of an in-flight or archived
 AAP conversation.
 
-The state machine here mirrors AAP-spec section 7. Most users do not
+Status values mirror ``ConversationStatuses`` in ``@agentagora/protocol``.
+AAP defines no state machine over them (v0.3 draft §6). Most users do not
 construct Conversation directly; it is produced by
 ``AgentAgoraClient.call_rich`` and ``conversations()``.
 """

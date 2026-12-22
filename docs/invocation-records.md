@@ -216,6 +216,7 @@ The spec text is in the [v0.3 draft](AAP-spec-v0.3-draft.md), §7.5.
    the same. Options: the started event commits to a deadline, or the
    initiator may close its own chain with a "no completion by T" event.
 3. **Streaming and long tasks.** One receipt per artifact, chained, then a
-   completion receipt. `aap.progress.reported` is the natural carrier.
+   completion receipt. v0.2's `aap.progress.reported` would have carried
+   these; the v0.3 draft removes it, so this needs a new event type.
 4. **Results that are not JSON.** `result_hash` is defined over a JSON value.
    Binary artifacts need a rule, probably a digest of the raw bytes.

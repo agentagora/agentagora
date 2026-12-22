@@ -97,6 +97,7 @@ class AgentAgoraClient:
         timeout: float | None = None,
         max_price: Decimal | str | None = None,
         channel: str | None = None,
+        # Deprecated: AAP defines no progress message (v0.3 draft §6).
         on_progress: Callable[[Progress], None] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:

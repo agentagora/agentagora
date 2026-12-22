@@ -12,7 +12,7 @@ export const AAP_VERSION = "0.2" as const;
  * Wire versions this package accepts on inbound envelopes.
  *
  * v0.2 is a backward-compatible MINOR over v0.1 (AP2 mandate carriage,
- * the `x402` settlement channel, the optional `aap.authorize` method).
+ * the `x402` settlement channel).
  * Per the versioning policy, a v0.1 envelope MUST still validate — so we
  * accept the whole supported set inbound while only ever emitting the
  * latest (`AAP_VERSION`).
@@ -24,21 +24,16 @@ export type SupportedAapVersion = (typeof SUPPORTED_AAP_VERSIONS)[number];
 /** Manifest schema version (independent of protocol version). */
 export const MANIFEST_VERSION = 1 as const;
 
-/** JSON-RPC method names defined by AAP. */
+/**
+ * JSON-RPC method names defined by AAP.
+ *
+ * The core defines one exchange, `aap.invoke`, as a request and a response.
+ * The other seven v0.2 methods (handshake, authorize, progress, complete,
+ * acknowledge, dispute, cancel) were never implemented and were removed
+ * (v0.3 draft §6).
+ */
 export const Methods = {
-  Handshake: "aap.handshake",
   Invoke: "aap.invoke",
-  /**
-   * Carries a `PaymentMandate` (AP2) authorizing escrow capture. Optional;
-   * implementations MAY fold the mandate into `aap.invoke` params instead.
-   * Added in v0.2.
-   */
-  Authorize: "aap.authorize",
-  Progress: "aap.progress",
-  Complete: "aap.complete",
-  Acknowledge: "aap.acknowledge",
-  Dispute: "aap.dispute",
-  Cancel: "aap.cancel",
 } as const;
 
 export type Method = (typeof Methods)[keyof typeof Methods];
@@ -79,10 +74,8 @@ export const Ap2 = {
 /** Audit event type names. */
 export const AuditEventTypes = {
   ConversationOpened: "aap.conversation.opened",
-  HandshakeAccepted: "aap.handshake.accepted",
   EscrowFunded: "aap.escrow.funded",
   InvocationStarted: "aap.invocation.started",
-  ProgressReported: "aap.progress.reported",
   InvocationCompleted: "aap.invocation.completed",
   Acknowledged: "aap.acknowledged",
   EscrowCaptured: "aap.escrow.captured",

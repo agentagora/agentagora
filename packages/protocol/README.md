@@ -10,7 +10,7 @@ This package defines, in TypeScript, every shape that crosses the wire in AAP:
 - **Manifest** — capability declarations with pricing, SLA, privacy
 - **Envelope** — JSON-RPC 2.0 + AAP signed extensions
 - **Audit Event** — chained, signed log records
-- **Conversation** — FSM states and legal transitions
+- **Conversation** — status values a conversation snapshot reports (no state machine: the v0.3 draft removes it)
 - **Errors** — wire codes ↔ typed identifiers
 - **Constants** — protocol version, method names, settlement channel IDs
 
