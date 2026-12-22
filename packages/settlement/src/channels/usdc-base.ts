@@ -8,7 +8,7 @@
  * parties' signatures or a Council resolution.
  */
 
-import type { EscrowHandle, EscrowStatus, SettlementChannel } from "./index.js";
+import type { EscrowHandle, EscrowStatus, SettlementChannel } from "../channel.js";
 
 export interface UsdcBaseChannelOptions {
   /** RPC endpoint URL. */

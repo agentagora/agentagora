@@ -13,7 +13,7 @@
  * `docs/AAP-spec-ap2-binding.md` §5.
  */
 
-import type { EscrowHandle, EscrowStatus, SettlementChannel } from "./index.js";
+import type { EscrowHandle, EscrowStatus, SettlementChannel } from "../channel.js";
 
 export interface X402ChannelOptions {
   /** RPC endpoint URL (Base). */

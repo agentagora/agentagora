@@ -1,0 +1,47 @@
+{
+  "name": "@agentagora/settlement",
+  "version": "0.1.0",
+  "description": "Settlement extension for the AgentAgora Protocol (AAP): escrow around a call, settlement channels, and AP2 mandate carriage.",
+  "license": "Apache-2.0",
+  "author": "AgentAgora maintainers",
+  "homepage": "https://github.com/agentagora/agentagora/tree/main/packages/settlement#readme",
+  "bugs": "https://github.com/agentagora/agentagora/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agentagora/agentagora.git",
+    "directory": "packages/settlement"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src tests"
+  },
+  "dependencies": {
+    "stripe": "^17.5.0",
+    "zod": "^3.23.8"
+  },
+  "peerDependencies": {
+    "@agentagora/sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "@agentagora/sdk": "workspace:*",
+    "@types/node": "^24.0.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.0",
+    "vitest": "^2.1.9"
+  },
+  "private": true
+}

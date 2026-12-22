@@ -13,13 +13,14 @@
  *     requester's version.
  */
 
-import { Ap2, AuditEventTypes, type RpcRequestEnvelope } from "@agentagora/protocol";
+import { AuditEventTypes, InputInvalidError, type RpcRequestEnvelope } from "@agentagora/sdk";
 import { describe, expect, it } from "vitest";
 import {
+  Ap2,
   type EscrowHandle,
   type EscrowStatus,
-  InputInvalidError,
   type SettlementChannel,
+  SettlementEventTypes,
   hashMandate,
 } from "../src/index.js";
 import { makeTwoAgentRig } from "./_fixtures.js";
@@ -164,7 +165,7 @@ describe("AP2 mandate carriage end-to-end", () => {
         mandates: { [Ap2.MandateKeys.Payment]: paymentMandate },
       },
     );
-    const funded = [...conv.audit.events].find((e) => e.type === AuditEventTypes.EscrowFunded);
+    const funded = [...conv.audit.events].find((e) => e.type === SettlementEventTypes.EscrowFunded);
     expect(funded?.data.payment_mandate_hash).toBe(hashMandate(paymentMandate));
   });
 
@@ -222,5 +223,20 @@ describe("AP2 mandate carriage end-to-end", () => {
     expect(opened?.data.intent_mandate_hash).toBeUndefined();
     expect(opened?.data.cart_mandate_hash).toBeUndefined();
     expect(opened?.data.payment_mandate_hash).toBeUndefined();
+  });
+
+  it("a responder without acceptMandates() ignores them and records no digests", async () => {
+    const { aliceClient, bobAgent } = await makeTwoAgentRig({ bobExtensions: [] });
+    const conv = await aliceClient.callRich(
+      bobAgent.aid,
+      "ping",
+      { message: "hi" },
+      { mandates: { [Ap2.MandateKeys.Cart]: { merchant_authorization: "x" } } as never },
+    );
+    expect(conv.error).toBeUndefined();
+    const started = bobAgent
+      .getAuditLog(conv.id)
+      ?.events.find((e) => e.type === AuditEventTypes.InvocationStarted);
+    expect(started?.data.cart_mandate_hash).toBeUndefined();
   });
 });

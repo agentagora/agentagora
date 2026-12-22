@@ -1,9 +1,9 @@
 /**
- * Settlement integration: SettlementChannel wired through callRich().
+ * Settlement integration: a SettlementChannel driven by SettlementClient.
  *
  * Verifies:
  *   - Successful call with options.pay → escrow.funded → escrow.captured
- *     events; status=settled; snapshot has price/currency/channel set
+ *     events; status=settled; snapshot.payment is set
  *   - Failed call with options.pay → escrow.funded → escrow.refunded
  *     events; status=cancelled
  *   - No options.pay → no settlement events; back-compat preserved
@@ -11,9 +11,14 @@
  *   - options.pay with explicit channel id picks that one
  */
 
-import { AuditEventTypes, ConversationStatuses } from "@agentagora/protocol";
+import { AuditEventTypes, ConversationStatuses } from "@agentagora/sdk";
 import { describe, expect, it } from "vitest";
-import type { EscrowHandle, EscrowStatus, SettlementChannel } from "../src/index.js";
+import {
+  type EscrowHandle,
+  type EscrowStatus,
+  type SettlementChannel,
+  SettlementEventTypes,
+} from "../src/index.js";
 import { makeTwoAgentRig } from "./_fixtures.js";
 
 class FakeChannel implements SettlementChannel {
@@ -73,9 +78,9 @@ describe("settlement integration — happy path", () => {
     );
 
     expect(conv.status).toBe(ConversationStatuses.Settled);
-    expect(conv.priceAmount).toBe("0.50");
-    expect(conv.currency).toBe("USD");
-    expect(conv.channel).toBe("fake-fiat");
+    expect(conv.payment?.amount).toBe("0.50");
+    expect(conv.payment?.currency).toBe("USD");
+    expect(conv.payment?.channelId).toBe("fake-fiat");
     expect((conv.result as { reply: string }).reply).toBe("pong: hi");
 
     expect(fake.events).toEqual([`escrow 0.50 USD ${conv.id}`, `capture esc_${conv.id}`]);
@@ -83,9 +88,9 @@ describe("settlement integration — happy path", () => {
     const types = [...conv.audit.events].map((e) => e.type);
     expect(types).toEqual([
       AuditEventTypes.ConversationOpened,
-      AuditEventTypes.EscrowFunded,
+      SettlementEventTypes.EscrowFunded,
       AuditEventTypes.Acknowledged,
-      AuditEventTypes.EscrowCaptured,
+      SettlementEventTypes.EscrowCaptured,
       AuditEventTypes.ConversationArchived,
     ]);
     expect(conv.audit.verifyChain()).toBe(true);
@@ -112,8 +117,8 @@ describe("settlement integration — failure path", () => {
     const types = [...conv.audit.events].map((e) => e.type);
     expect(types).toEqual([
       AuditEventTypes.ConversationOpened,
-      AuditEventTypes.EscrowFunded,
-      AuditEventTypes.EscrowRefunded,
+      SettlementEventTypes.EscrowFunded,
+      SettlementEventTypes.EscrowRefunded,
       AuditEventTypes.ConversationArchived,
     ]);
     expect(conv.audit.verifyChain()).toBe(true);
@@ -128,8 +133,7 @@ describe("settlement integration — back-compat & errors", () => {
     const conv = await aliceClient.callRich(bobAgent.aid, "ping", { message: "hi" });
     expect(fake.events).toEqual([]);
     expect(conv.status).toBe(ConversationStatuses.Archived);
-    expect(conv.priceAmount).toBeUndefined();
-    expect(conv.channel).toBeUndefined();
+    expect(conv.payment).toBeUndefined();
   });
 
   it("options.pay with no channels configured throws", async () => {
@@ -141,7 +145,7 @@ describe("settlement integration — back-compat & errors", () => {
         { message: "hi" },
         { pay: { amount: "0.50", currency: "USD" } },
       ),
-    ).rejects.toThrow(/no SettlementChannel configured/);
+    ).rejects.toThrow(/no settlement channel is configured/);
   });
 
   it("options.pay.channel selects the matching channel by id", async () => {
@@ -169,6 +173,6 @@ describe("settlement integration — back-compat & errors", () => {
         { message: "hi" },
         { pay: { amount: "1.00", currency: "USD", channel: "usdc-base" } },
       ),
-    ).rejects.toThrow(/matching id "usdc-base"/);
+    ).rejects.toThrow(/with id "usdc-base"/);
   });
 });

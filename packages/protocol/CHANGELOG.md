@@ -17,7 +17,9 @@ The wire-protocol version (`AAP_VERSION` in `src/constants.ts`) and the package'
 - `Methods`: every method except `Invoke`. `aap.handshake`, `aap.authorize`, `aap.progress`, `aap.complete`, `aap.acknowledge`, `aap.dispute` and `aap.cancel` were never implemented, and the v0.3 draft defines only `aap.invoke` (§6).
 - `AuditEventTypes.HandshakeAccepted` and `AuditEventTypes.ProgressReported`, the events of two of those methods. Nothing wrote them.
 - `LegalTransitions` and `canTransition`, the v0.2 conversation state machine. `ConversationStatuses` stays: the SDK uses it for a conversation's status.
-- **Compat:** code that imports any of these no longer compiles. Nothing in this repository used them; the API surface test listed `LegalTransitions` and `canTransition` and is updated. Event `type` is an open string on the wire, so stored chains that contain the removed event types still verify.
+- **Compat:** code that imports any of the above no longer compiles. Nothing in this repository used them; the API surface test listed `LegalTransitions` and `canTransition` and is updated. Event `type` is an open string on the wire, so stored chains that contain the removed event types still verify.
+- Settlement and AP2, now in [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement): the AP2 mandate schemas and types (`mandate.ts` and the `@agentagora/protocol/mandate` subpath), `Ap2`, `SettlementChannels`, `AuditEventTypes.EscrowFunded`, `EscrowCaptured`, `EscrowRefunded`, `DisputeOpened`, `DisputeResolved`, and `ErrorCodes.PaymentRequired` (-32005) and `EscrowFailed` (-32006), which the core reserves for the extension. `CapabilitySchema.pricing` and `accepts` stay here for now.
+- **Compat:** import these from `@agentagora/settlement` instead. The wire is unchanged: the event type names, error codes and mandate keys are the same strings.
 
 ### Changed
 

@@ -43,10 +43,6 @@
     "./constants": {
       "types": "./dist/constants.d.ts",
       "import": "./dist/constants.js"
-    },
-    "./mandate": {
-      "types": "./dist/mandate.d.ts",
-      "import": "./dist/mandate.js"
     }
   },
   "files": ["dist", "README.md", "CHANGELOG.md", "LICENSE"],

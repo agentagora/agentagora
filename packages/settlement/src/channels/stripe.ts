@@ -10,14 +10,12 @@
  * `createFetchHttpClient()` for runtimes without a Node HTTP module.
  * Production code on edge runtimes should pass that as `httpClient`.
  *
- * Status of integration: this channel is fully implemented and
- * unit-tested against a mocked Stripe instance. Wiring it into the
- * automatic call/handle pipeline (so `client.call()` actually goes
- * through escrow/capture) is a separate task tracked in M2.
+ * Implemented and unit-tested against a mocked Stripe instance. Pass it
+ * to `SettlementClient` to escrow, capture and refund around a call.
  */
 
 import type Stripe from "stripe";
-import type { EscrowHandle, EscrowState, EscrowStatus, SettlementChannel } from "./index.js";
+import type { EscrowHandle, EscrowState, EscrowStatus, SettlementChannel } from "../channel.js";
 
 /**
  * Subset of the Stripe SDK surface the channel actually uses.

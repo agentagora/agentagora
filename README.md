@@ -31,7 +31,7 @@ AI agents increasingly act for people and organisations, and increasingly talk t
 
 Everything here is Apache-2.0 and can be self-hosted. Two parties can interoperate without any shared platform in the data path.
 
-> **Scope note.** The published v0.2 spec also defines settlement (escrow, payment channels, disputes), and §13 currently **requires** at least one settlement channel for conformance. The plan is to split settlement out into an optional extension during the v0.3 scope review ([Roadmap](#roadmap), item 1). Until then it is part of the spec. See [Settlement and payments](#settlement-and-payments) for what exists today.
+> **Scope note.** The published v0.2 spec also defines settlement (escrow, payment channels, disputes), and §13 currently **requires** at least one settlement channel for conformance. The v0.3 draft moves settlement into an optional extension ([Roadmap](#roadmap), item 1), and the code already follows: settlement lives in its own package. The v0.2.1 spec stays the published one until v0.3 replaces it. See [Settlement and payments](#settlement-and-payments).
 
 ---
 
@@ -147,7 +147,7 @@ Where the implementation stands today, and what is planned:
 | **Identity** | EdDSA-signed JWT identity certificates, verified via JWKS. Owner sign-in uses GitHub OAuth 2.0. The registry is not an OpenID Connect provider. | A standard OIDC provider ([longer-term goal](#longer-term-goals)) |
 | **Conformance** | 40 scenarios in three tiers, covering the registry's HTTP API. Agent-to-agent message envelopes are not tested by the suite (only by the SDK's unit tests). Not yet run against a second implementation. | Envelope-level tests ([Roadmap](#roadmap) item 4) |
 | **Python** | Early skeleton in [`sdk/python/`](sdk/python/), frozen. | Complete SDK ([Roadmap](#roadmap) item 3) |
-| **Settlement** | Required by the v0.2 spec. `usdc-base` and `x402` are skeletons; AP2 mandate VC proofs are not verified; council voting is not implemented. | Split into an optional extension during the v0.3 scope review ([Roadmap](#roadmap) item 1) |
+| **Settlement** | Required by the v0.2 spec; an optional extension in the v0.3 draft, implemented in [`@agentagora/settlement`](packages/settlement/). `usdc-base` and `x402` are skeletons; AP2 mandate VC proofs are not verified; council voting is not implemented. | Move `pricing` and `accepts` out of the core package; specify disputes |
 
 ---
 
@@ -177,19 +177,19 @@ These are outside the scope of the six milestones above. No timeline is attached
 
 ## Settlement and payments
 
-The v0.2 spec includes a settlement layer, and the repository contains code for it. This section describes what exists **today**. As noted above, v0.2 currently requires settlement for conformance (§13 item 7). The v0.3 scope review (Roadmap item 1) is planned to turn it into an optional extension.
+Settlement is an optional extension, not part of the AAP core ([v0.3 draft §12](docs/AAP-spec-v0.3-draft.md#12-extensions)). It is described in the [settlement extension draft](docs/AAP-ext-settlement.md) and implemented in a separate package, [`@agentagora/settlement`](packages/settlement/), which plugs into extension points of the SDK. An agent that only uses `@agentagora/sdk` handles no money.
 
-**In the spec (v0.2):**
-- Escrow phase in the conversation lifecycle ([§7.2](docs/AAP-spec.md#72-phase-escrow)) and a settlement-channel abstraction with `escrow` / `capture` / `refund` / `status` ([§9](docs/AAP-spec.md#9-settlement)). Free-tier capabilities don't trigger settlement (§9.5).
-- Channels: `stripe-fiat`, `usdc-base` and, new in v0.2, `x402` ([§9.6](docs/AAP-spec.md#96-channel-x402-v02)).
-- Optional carriage of Google [AP2](https://ap2-protocol.org) payment mandates (Intent / Cart / Payment) in `params.mandates` ([§6.5](docs/AAP-spec.md#65-ap2-mandate-carriage-v02-optional), [AP2 binding](docs/AAP-spec-ap2-binding.md)).
-- Dispute and council interaction ([§10](docs/AAP-spec.md#10-dispute--council-interaction)).
+**In the extension:**
+- Escrow around one call: funded before the request, captured after a verified result, refunded otherwise. Each step is a signed event in the initiator's chain.
+- Channels with `escrow` / `capture` / `refund` / `status`: `stripe-fiat`, `usdc-base`, `x402`.
+- Optional carriage of Google [AP2](https://ap2-protocol.org) payment mandates (Intent / Cart / Payment) in `params.mandates`, with their digests recorded on both sides.
 
 **In the code:**
-- `stripe-fiat` channel in the SDK ([`packages/sdk/src/settlement/stripe.ts`](packages/sdk/src/settlement/stripe.ts)), unit-tested against a mocked Stripe client. The reference registry has Stripe Connect onboarding and webhook routes.
+- `stripe-fiat` (`StripeChannel`), unit-tested against a mocked Stripe client. The reference registry has Stripe Connect onboarding and webhook routes.
 - `usdc-base` and `x402` channels are **skeletons** only; the onchain implementation hasn't been written.
-- AP2 mandates are schema-validated and hash-bound into the audit chain. Verifying the mandates' own VC proofs is not implemented.
-- Disputes: the reference registry accepts and stores case files (`/v1/disputes`). Council voting is not implemented.
+- AP2 mandates are schema-checked and hash-bound into both audit chains. Verifying the mandates' own VC proofs is not implemented.
+- Disputes: the reference registry accepts and stores case files (`/v1/disputes`). Council voting is not implemented, and disputes are not specified for v0.3.
+- The manifest fields `pricing` and `accepts` still live in `@agentagora/protocol`.
 
 No native token is involved, and none is planned.
 
@@ -209,7 +209,8 @@ No native token is involved, and none is planned.
 - 📄 [AAP Protocol Spec v0.2.1](docs/AAP-spec.md): the formal protocol contract
 - 🧪 [Traceability matrix](docs/aap-traceability.md): v0.1 normative requirements mapped to tests
 - 🌉 [Interop notes](docs/AAP-interop-positioning.md): how AAP maps onto AGNTCY/OASF (discovery), KYA (identity) and ERC-8004 (reputation)
-- 🔗 [AP2 mandate binding](docs/AAP-spec-ap2-binding.md): how AAP carries AP2 mandates and the `x402` channel (settlement)
+- 💳 [Settlement extension (draft)](docs/AAP-ext-settlement.md): escrow, channels and AP2 mandates, outside the core
+- 🔗 [AP2 mandate binding](docs/AAP-spec-ap2-binding.md): how AAP v0.2 carries AP2 mandates and the `x402` channel (settlement)
 - 🏛 [Protocol stewardship](docs/protocol-stewardship.md): why the protocol and the reference implementation share this repo, and when they split
 - 🚩 [Manifesto](docs/manifesto.md): what we believe and why ([中文](docs/manifesto.zh-CN.md))
 
@@ -237,7 +238,7 @@ No native token is involved, and none is planned.
 AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. The project has no revenue. Anyone can self-host the reference implementation.
 
 - **Spec**: AAP **v0.2.1** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)).
-- **TypeScript**: the protocol library ([`packages/protocol`](packages/protocol/)) and SDK ([`packages/sdk`](packages/sdk/)) live in this repository. They are **not published to npm**; build them from source. The SDK runs end to end over real HTTP and as a Cloudflare Worker.
+- **TypeScript**: the protocol library ([`packages/protocol`](packages/protocol/)), the SDK ([`packages/sdk`](packages/sdk/)) and the settlement extension ([`packages/settlement`](packages/settlement/)) live in this repository. They are **not published to npm**; build them from source. The SDK runs end to end over real HTTP and as a Cloudflare Worker.
 - **Conformance**: 40 scenarios in three tiers ([`packages/protocol-compliance`](packages/protocol-compliance/)).
 - **Reference registry**: Cloudflare Workers + D1, with identity issuance, Ed25519 manifest signing and audit-chain validation ([`apps/cloud/api`](apps/cloud/api/)).
 - **Python**: an early, frozen skeleton in [`sdk/python/`](sdk/python/). A complete Python SDK doesn't exist yet.

@@ -1,7 +1,7 @@
 /**
  * Shared test fixtures.
  *
- * Three test files (happy-path, audit-trail, settlement-flow) all
+ * Several test files (happy-path, audit-trail, ...) all
  * needed near-identical setup — two agents (Bob the responder, Alice
  * the initiator), an in-memory registry, a transport, and Bob serving
  * over MockTransport. This module provides one canonical builder.
@@ -17,8 +17,8 @@ import {
   type Agent,
   AgentAgoraClient,
   InMemoryRegistry,
+  type InvokeExtension,
   MockTransport,
-  type SettlementChannel,
   capability,
   createAgent,
   generatePrivateKey,
@@ -47,8 +47,6 @@ export interface TwoAgentRigOptions {
   bobNamespace?: string;
   /** Override Bob's name (default "echo"). */
   bobName?: string;
-  /** Pre-configured settlement channels for Alice's client. */
-  channels?: SettlementChannel[];
   /** Override Alice's full AID (default "aid:agentagora:alice/orchestrator"). */
   aliceAid?: string;
   /**
@@ -56,13 +54,14 @@ export interface TwoAgentRigOptions {
    * Default: ping (echoes a message) + crash (throws).
    */
   extraCapabilities?: Record<string, Parameters<typeof capability>[0]>;
+  /** Bob's extensions (default none). */
+  bobExtensions?: InvokeExtension[];
 }
 
 /**
  * Build the canonical two-agent rig used across the SDK test suite.
  * Bob serves immediately via MockTransport; both AIDs are registered
- * in the InMemoryRegistry. Alice's client is wired with optional
- * settlement channels.
+ * in the InMemoryRegistry.
  */
 export async function makeTwoAgentRig(options: TwoAgentRigOptions = {}): Promise<TwoAgentRig> {
   const transport = new MockTransport();
@@ -96,6 +95,7 @@ export async function makeTwoAgentRig(options: TwoAgentRigOptions = {}): Promise
       }),
       ...(options.extraCapabilities ?? {}),
     },
+    ...(options.bobExtensions ? { extensions: options.bobExtensions } : {}),
   });
   registry.register(bobAgent.aid, await publicKeyFrom(bobKey));
   const bobKeyId = `${bobAgent.aid}#k1`;
@@ -118,7 +118,6 @@ export async function makeTwoAgentRig(options: TwoAgentRigOptions = {}): Promise
     fromAid: aliceAid,
     signingKey: aliceKey,
     signingKeyId: aliceKeyId,
-    settlement: options.channels,
   });
 
   return {

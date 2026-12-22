@@ -4,7 +4,8 @@
  * The numeric codes are the wire format. The string identifiers and
  * names are for application code, logs, and human-readable messages.
  *
- * See AAP-spec.md section 6.4 for the canonical list.
+ * See AAP-spec.md section 6.4 for the canonical list. Codes -32005 and
+ * -32006 are reserved for the settlement extension (`@agentagora/settlement`).
  */
 
 import { z } from "zod";
@@ -14,8 +15,6 @@ export const ErrorCodes = {
   ScopeDenied: -32002,
   ManifestMismatch: -32003,
   InputInvalid: -32004,
-  PaymentRequired: -32005,
-  EscrowFailed: -32006,
   SLABreach: -32007,
   RateLimited: -32008,
   Internal: -32099,
@@ -28,8 +27,6 @@ export const ErrorNames: Record<ErrorCode, string> = {
   [ErrorCodes.ScopeDenied]: "aap.scope_denied",
   [ErrorCodes.ManifestMismatch]: "aap.manifest_mismatch",
   [ErrorCodes.InputInvalid]: "aap.input_invalid",
-  [ErrorCodes.PaymentRequired]: "aap.payment_required",
-  [ErrorCodes.EscrowFailed]: "aap.escrow_failed",
   [ErrorCodes.SLABreach]: "aap.sla_breach",
   [ErrorCodes.RateLimited]: "aap.rate_limited",
   [ErrorCodes.Internal]: "aap.internal",

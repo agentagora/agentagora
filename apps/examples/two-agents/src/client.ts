@@ -8,7 +8,8 @@
  *   2. Alice DISCOVERS Bob via the registry — pubkey verified through the
  *      registry-signed identity certificate, endpoint from his manifest
  *   3. Alice calls Bob's free `ping`; with STRIPE_SECRET_KEY set she also
- *      calls the paid `fortune` with escrow → capture on Stripe
+ *      calls the paid `fortune` with escrow → capture on Stripe, through
+ *      the settlement extension (`@agentagora/settlement`)
  *   4. Alice's audit chain is pushed to the cloud; the conversation is
  *      then visible in the dashboard for both owners
  *
@@ -25,11 +26,14 @@ import {
   HttpRegistry,
   HttpTransport,
   b64uEncode,
-  cloudPayeeAccountResolver,
-  createStripeChannelFromKey,
   publicKeyFrom,
   publishAgent,
 } from "@agentagora/sdk";
+import {
+  SettlementClient,
+  cloudPayeeAccountResolver,
+  createStripeChannelFromKey,
+} from "@agentagora/settlement";
 import { CLOUD_URL, loadOrCreateKey, requireOwnerToken, sep } from "./_shared.js";
 
 const BOB_AID = process.env.AGENTAGORA_BOB_AID ?? "aid:agentagora:bob/echo";
@@ -104,7 +108,6 @@ async function main() {
     fromAid: ALICE_AID,
     signingKey: aliceKey,
     signingKeyId: `${ALICE_AID}#k1`,
-    settlement,
   });
 
   const conv = await client.callRich(BOB_AID, "ping", { message: "hello from the MVP loop" });
@@ -112,7 +115,8 @@ async function main() {
 
   let paidConv: typeof conv | undefined;
   if (settlement) {
-    paidConv = await client.callRich(
+    const paying = new SettlementClient(client, { channels: settlement });
+    paidConv = await paying.callRich(
       BOB_AID,
       "fortune",
       { topic: "escrow" },

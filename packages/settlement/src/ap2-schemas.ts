@@ -1,5 +1,6 @@
 /**
- * AP2 (Agent Payments Protocol) mandate carriage — AAP v0.2.
+ * AP2 (Agent Payments Protocol) mandate schemas. Part of the settlement
+ * extension; AAP v0.2 carried these in `@agentagora/protocol`.
  *
  * AAP does not fork AP2. It carries AP2's three signed Mandates
  * (Intent / Cart / Payment) verbatim as the payment-authorization payload,
@@ -15,7 +16,7 @@
  * not conflict. A verifier MUST check both: the envelope signature and each
  * contained mandate's proof.
  *
- * See `docs/AAP-spec-ap2-binding.md` for the full binding and rationale.
+ * See `docs/AAP-ext-settlement.md` §5 and `docs/AAP-spec-ap2-binding.md`.
  */
 
 import { z } from "zod";

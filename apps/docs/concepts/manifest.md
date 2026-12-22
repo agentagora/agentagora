@@ -58,7 +58,7 @@ metadata:
 >
 — [AAP-spec.md §4.2](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec.md#42-required-fields)
 
-`pricing` and `accepts` are optional. They state payment terms, which belong to settlement and not to the AAP core ([v0.3 draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md) §4.2). A capability without `pricing` has no stated terms. One that states a price other than `free` must list at least one channel in `accepts`.
+`pricing` and `accepts` are optional. They state payment terms, which belong to the [settlement extension](/concepts/settlement) and not to the AAP core ([v0.3 draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md) §4.2). A capability without `pricing` has no stated terms. One that states a price other than `free` must list at least one channel in `accepts`.
 
 ## What the four sections actually do
 

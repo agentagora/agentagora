@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Ap2 } from "../src/constants.js";
 import {
   CartMandateSchema,
   IntentMandateSchema,
   MandatesBlockSchema,
   PaymentMandateSchema,
-} from "../src/mandate.js";
+} from "../src/ap2-schemas.js";
+import { Ap2 } from "../src/constants.js";
 
 // Concrete AP2 mandate shapes, mirroring the AP2 reference types
 // (ap2/types/mandate.py) so we assert wire compatibility with real AP2 peers.

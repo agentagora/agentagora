@@ -12,11 +12,9 @@ import {
   AAPError,
   AAP_VERSION,
   AgentAgoraClient,
-  CallRefundedError,
   ErrorCodes,
   INVOCATION_FAILED,
   InMemoryNonceTracker,
-  type SettlementChannel,
   type Transport,
   hashEvent,
   hashResult,
@@ -246,11 +244,7 @@ describe("handlers that throw odd values", () => {
 });
 
 describe("receipt checks", () => {
-  function clientWith(
-    rig: TwoAgentRig,
-    rewrite: (response: WithReceipt) => Promise<void> | void,
-    settlement: SettlementChannel[] = [],
-  ) {
+  function clientWith(rig: TwoAgentRig, rewrite: (response: WithReceipt) => Promise<void> | void) {
     const tap: Transport = {
       async send(envelope) {
         const response = structuredClone(await rig.transport.send(envelope)) as WithReceipt;
@@ -265,7 +259,6 @@ describe("receipt checks", () => {
       fromAid: rig.aliceAid,
       signingKey: rig.aliceKey,
       signingKeyId: rig.aliceKeyId,
-      settlement,
     });
   }
 
@@ -414,48 +407,6 @@ describe("receipt checks", () => {
     await expect(
       client.callRich(rig.bobAgent.aid, "ping", { message: "hi" }),
     ).rejects.toMatchObject({ data: { response_version: "0.3", accepted: ["0.1", "0.2"] } });
-  });
-
-  it.each([
-    ["a missing receipt", "ping", { message: "hi" }, -32001],
-    ["an unconfirmed refusal", "crash", {}, -32099],
-  ])("refunds a paid call once after %s", async (_label, capability, input, code) => {
-    const rig = await makeTwoAgentRig();
-    const seen: string[] = [];
-    const channel: SettlementChannel = {
-      id: "test",
-      escrow: async (args: object) => {
-        seen.push("escrow");
-        return { escrowId: "esc_1", channelId: "test", ...args } as never;
-      },
-      capture: async () => {
-        seen.push("capture");
-        return "cap_1";
-      },
-      refund: async () => {
-        seen.push("refund");
-        return "ref_1";
-      },
-    } as never;
-    const client = clientWith(
-      rig,
-      (response) => {
-        response.aap.receipt = undefined;
-      },
-      [channel],
-    );
-    const error = await client
-      .callRich(rig.bobAgent.aid, capability, input, { pay: { amount: "1.00", currency: "USD" } })
-      .then(() => undefined)
-      .catch((e: CallRefundedError) => e);
-    expect(error).toBeInstanceOf(CallRefundedError);
-    expect(error).toMatchObject({ code, refundTxId: "ref_1", unconfirmed: true });
-    expect(seen).toEqual(["escrow", "refund"]);
-    const log = client.getAuditLog(error?.conversationId as string);
-    expect(log?.events.map((e) => e.type).slice(-2)).toEqual([
-      "aap.escrow.refunded",
-      "aap.conversation.archived",
-    ]);
   });
 
   it("does not take a provoked refusal for the outcome of a call that ran", async () => {

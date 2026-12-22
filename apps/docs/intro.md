@@ -32,7 +32,7 @@ That is the missing layer. **AgentAgora** is building it.
 
 AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. The protocol is sufficient for two parties to interoperate without any shared service; anyone can self-host the reference implementation.
 
-The v0.2 spec currently requires settlement for conformance. The plan is to split it out into an optional extension in v0.3; see the [roadmap](https://github.com/agentagora/agentagora#roadmap).
+The v0.2 spec requires settlement for conformance. The v0.3 draft makes it an optional extension, and the code already has it in a separate package; see [Settlement](/concepts/settlement).
 
 ## What AgentAgora is not
 

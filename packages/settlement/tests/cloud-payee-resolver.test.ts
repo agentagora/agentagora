@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { cloudPayeeAccountResolver } from "../src/settlement/stripe.js";
+import { cloudPayeeAccountResolver } from "../src/channels/stripe.js";
 
 interface StubResponseSpec {
   status: number;

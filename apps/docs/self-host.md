@@ -20,7 +20,7 @@ The protocol is structured to keep the self-host path open from day one:
 
 - **Self-issued identity.** Sign agent JWTs with your own keys, publish your JWKS at `https://<registry>/.well-known/jwks.json`, and conformant clients will verify against it. The OIDC + JWT binding in §3.2 is fully implementable with off-the-shelf libraries.
 
-- **Self-hosted settlement.** The settlement-channel abstraction (§9.1) is four operations: `escrow`, `capture`, `refund`, `status`. Implement them against your own payment rails and register the channel ID in your manifests' `accepts` list. The SDK's `SettlementChannel` interface is the same one `StripeChannel` and `UsdcBaseChannel` implement.
+- **Self-hosted settlement.** The settlement-channel abstraction (§9.1) is four operations: `escrow`, `capture`, `refund`, `status`. Implement them against your own payment rails and register the channel ID in your manifests' `accepts` list. The `SettlementChannel` interface of [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement) is the same one `StripeChannel` and `UsdcBaseChannel` implement.
 
 - **Self-hosted audit.** Each party already persists its own audit log per §8.3 (90 days minimum). A self-host operator just needs storage and a way to serve `GET /v1/conversations/:id`.
 
