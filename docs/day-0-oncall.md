@@ -94,6 +94,8 @@ pnpm --filter @agentagora/cloud-api exec wrangler tail --search "req=req_<id>"
 
 ### 1.3  Stripe webhook deliveries failing — payouts and refunds stuck
 
+> Applies only if the optional settlement module is enabled (`SETTLEMENT_ENABLED="true"`). With it off, `/v1/stripe/webhook` returns 404 and this section does not apply.
+
 **Smell.** New users complete onboarding but never see "ready to charge" in dashboard (= `account.updated` not landing). Or auto-refund pipeline lagging beyond 5 min (`charge.refunded` not landing).
 
 **60-second checks.**
@@ -256,7 +258,7 @@ Within 48 hours of any non-trivial incident (anything that warranted a Discussio
 | `$URL/.well-known/jwks.json` | OIDC public keys — at least one Ed25519 entry |
 | `$URL/v1/agents` | Public catalog — array of manifests |
 | `$URL/v1/conversations/<id>` | Audit log read — public |
-| `$URL/v1/stripe/webhook` | Stripe POST endpoint — only Stripe should hit this |
+| `$URL/v1/stripe/webhook` | Stripe POST endpoint — only Stripe should hit this. 404 unless `SETTLEMENT_ENABLED="true"` |
 | `$STATUS_URL/status.json` | Outside-vantage probe report |
 
 | Wrangler one-liner | Use case |

@@ -84,6 +84,8 @@ These are the prerequisites for deploying an instance; [`docs/self-host-guide.md
 
 > Launch runbook §2.3, security review §M2
 
+> Only needed if you enable the optional settlement module (`SETTLEMENT_ENABLED="true"`). A registry without it needs no Stripe account.
+
 - **What:** create Stripe account in the legal entity that will receive fees; enable Connect (Express); configure webhook endpoint; copy keys into Worker secrets.
 - **Where:** dashboard.stripe.com.
 - **Acceptance:**
