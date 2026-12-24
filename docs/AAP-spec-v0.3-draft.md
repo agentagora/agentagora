@@ -61,7 +61,7 @@ Review items: D1 (decided).
 | **Owner** | The party a registry names as answerable for an agent (§3.4). |
 | **Registry** | A service that issues identity certificates and serves manifests (§5). |
 | **Identity certificate** | A JWT signed by a registry that binds an AID to a signing key and an owner (§3.2). |
-| **Manifest** | A document signed by the agent's key that lists its endpoint and capabilities (§4). |
+| **Manifest** | A document signed by the agent's key that lists its endpoint and capabilities (§4). In the A2A binding the agent's signed Agent Card takes its place (§4.4). |
 | **Initiator** | The agent that sends a request. |
 | **Responder** | The agent that receives a request and returns a result. |
 | **Conversation** | A set of requests that share a `conversation_id`. The initiator chooses the id. |
@@ -193,7 +193,7 @@ A manifest MUST contain `manifest_version`, `aid`, `endpoints.rpc` and at least 
 
 A capability MAY carry members that this draft does not define. Extensions define them, as the settlement extension defines `pricing` and `accepts`. An implementation MUST keep such members in the signed manifest it stores and serves (§4.3), and a reader that does not know a member ignores it. A registry that implements an extension MAY refuse a manifest whose members for that extension are malformed.
 
-**Open (A4).** Whether AAP keeps its own manifest or defines only the signed claims that an A2A Agent Card does not carry.
+**Decided (A4).** The manifest is the discovery document of the standalone binding (§6.2). An agent reached over the A2A binding (§6.3) publishes an A2A Agent Card instead, and AAP defines only what the card does not carry (§4.4).
 
 ### 4.3 Manifest signature
 
@@ -210,6 +210,45 @@ What the signature covers and what it does not:
 **Open.** Rollback protection: a sequence number or timestamp inside the signed manifest, or a manifest digest in the identity certificate. This belongs with B5.
 
 **Open.** Numbers. The reference implementation refuses to sign a manifest that contains a non-integer number, so `sla.success_rate: 0.99` from the v0.2 example cannot be published. Either the manifest schema stops using non-integer numbers, or manifests are signed over plain JCS, the form in which results are hashed (§7.3).
+
+### 4.4 Agent Card (A2A binding)
+
+An agent reached over the A2A binding is described by its A2A Agent Card ([A2A v1.0](https://a2a-protocol.org), section 4.4). AAP does not restate what the card says: name, description, interfaces, skills, media types, security schemes. It adds one entry to the card's `capabilities.extensions`, under the extension URI of §6.3:
+
+```json
+{
+  "uri": "<AAP extension URI>",
+  "description": "Signed requests, receipts and audit records per AAP v0.3",
+  "required": false,
+  "params": {
+    "aid": "aid:example:acme/code-review",
+    "skills": {
+      "review_pull_request": {
+        "input_schema": { "type": "object", "required": ["repo_url", "pr_number"] },
+        "output_schema": { "type": "object", "required": ["comments"] }
+      }
+    },
+    "privacy": { "data_retention_days": 7, "pii_handling": "redact", "region_restriction": [] }
+  }
+}
+```
+
+- `params.aid` is REQUIRED. It is the AID the card speaks for, and MUST equal the AID that was resolved.
+- `params.skills` is OPTIONAL. Each key MUST be the `id` of an entry in the card's `skills`. Its `input_schema` and `output_schema` are JSON Schema documents, which an A2A skill cannot state. In this binding they are informative: how they apply to the parts of an A2A message is not defined yet.
+- `params.privacy` is OPTIONAL and has the meaning it has in a manifest (§8).
+- A card member that has a counterpart in the manifest (§4.1) is not repeated in `params`. A reader takes the endpoint from `supportedInterfaces`, the description and skills from the card.
+
+**Signature.** The card MUST carry, in `signatures`, a JWS made with the agent's key: protected header `alg` `EdDSA` ([RFC 8037](https://www.rfc-editor.org/rfc/rfc8037)), payload the card as A2A v1.0 section 8.4 defines it (JCS, with `signatures` removed). A verifier MUST take the key from `aap.pubkey` in the identity certificate of `params.aid` (§3.2) and MUST NOT select a key by the header's `kid` or `jku` (§3.3). A card MAY carry other signatures, for example one by its provider under a key it publishes. AAP gives them no meaning.
+
+What the signature covers and what it does not is the same as for a manifest (§4.3): an edit after signing is detected, a registry that replaces key and card together is not, and an older card with a valid signature is accepted.
+
+**Owner.** `provider.organization` is written by whoever publishes the card. A verifier MUST NOT read it as the owner. The owner is `aap.owner` from the identity certificate (§3.4).
+
+**Open.** A2A section 8.4.1 removes fields that hold their default value before canonicalising, with rules that depend on whether an optional field was set. Two implementations can disagree on the bytes, and the signature then fails. Until this draft fixes a rule, a publisher SHOULD NOT set an optional card field to its default value, and a registry stores the card exactly as published.
+
+**Open.** Whether a resolver may take the card from the agent's own `/.well-known/agent-card.json` instead of from the registry. The certificate always comes from the registry. This belongs with B4.
+
+Review items: A4 (decided).
 
 ---
 
@@ -234,9 +273,11 @@ The record for one agent contains at least:
 | `signed_manifest` | The manifest exactly as the publisher signed it |
 | `manifest_signature` | The publisher's signature, base64url |
 
+For an agent reached over the A2A binding the record carries `agent_card` in place of `signed_manifest` and `manifest_signature`: the card exactly as published, its signatures included (§4.4). A record carries one or the other.
+
 A registry MAY return other fields, such as its own rendering of the manifest for search and display. A verifier MUST NOT rely on them.
 
-Publish carries the manifest as the request body, the agent's public key in `x-aap-pubkey` and the signature in `x-aap-signature`. How the publisher authenticates to the registry as an owner is the registry's concern.
+Publish carries the manifest as the request body, the agent's public key in `x-aap-pubkey` and the signature in `x-aap-signature`. A card is published as the request body with the public key in `x-aap-pubkey`, and the registry verifies its AAP signature (§4.4) before it stores it. How the publisher authenticates to the registry as an owner is the registry's concern.
 
 ### 5.2 Resolver behaviour
 
@@ -244,8 +285,8 @@ Given an AID, a resolver MUST:
 
 1. Fetch the agent's record from the registry that issued the AID.
 2. Verify the identity certificate (§3.2).
-3. Verify the manifest signature against `aap.pubkey` and read the manifest from the signed bytes (§4.3).
-4. Refuse the agent if either check fails, or if the record carries no manifest signature.
+3. Verify the manifest signature against `aap.pubkey` and read the manifest from the signed bytes (§4.3), or, for a record with `agent_card`, verify the card's AAP signature and `params.aid` (§4.4).
+4. Refuse the agent if either check fails, or if the record carries neither a manifest signature nor a signed card.
 5. Cache the result no longer than the certificate's `exp`.
 
 A resolver MAY offer a setting that accepts a record with no manifest signature, for registries that predate this draft. It MUST be off by default, and the resolver MUST report that the manifest was not verified.
@@ -342,8 +383,9 @@ An error with code -32009 lists the versions the responder implements in `data.s
 
 AAP rides on an A2A v1.0 call as a data-only extension. It was checked once against the official JavaScript SDK over JSON-RPC and HTTP+JSON. It is not yet implemented in the reference SDK, and the extension URI is not final.
 
-- The responder declares the extension in its Agent Card under `capabilities.extensions`. The initiator activates it with the `A2A-Extensions` header and lists the URI in `Message.extensions`.
+- The responder declares the extension in its Agent Card under `capabilities.extensions`, with the parameters of §4.4. The initiator activates it with the `A2A-Extensions` header and lists the URI in `Message.extensions`.
 - The initiator puts a block in `message.metadata` under the extension URI: `version`, `conversation_id`, `timestamp`, `nonce`, `from`, `to` and `signature`, with the meanings of §6.2.
+- **Capability.** The block MAY carry `capability`, the `id` of the skill in the responder's card that the initiator calls. It is covered by the signature, and it is the `capability` of the events in §7.4. A responder MUST refuse a request whose `capability` is not a skill id in its own card. An A2A message does not otherwise name a skill, so a request without it produces events without `capability`.
 - **Signature.** Over the JCS bytes of `{ "messageId", "role", "parts", "record" }`, where the first three are taken from the Message in its JSON wire form and `record` is the block with `signature.value` set to the empty string. `contextId` and `taskId` are not covered, because an A2A server assigns them before the agent sees the message.
 - **Numbers.** Plain JCS. A2A data parts may hold any JSON number, so the restriction in §6.2 does not apply.
 - **Result.** The value the receipt speaks for is `{ "messageId", "role", "parts" }` of the response Message. The receipt rides in the response's `metadata` under the extension URI, outside what it hashes.
@@ -354,11 +396,11 @@ Not checked or not defined yet:
 
 - The checks of §6.1 other than the signature (addressee, freshness, replay). They apply to this binding, and the feasibility script did not make them.
 - Failure records, and how `error_code` maps to an A2A error.
-- What `capability` means for an A2A message. The signed bytes carry no capability name, so the events of §7.4 have none in this binding.
-- Taking either party's key from an identity certificate. The script used fixed keys.
+- Whether `capability` is required. It is optional so that a plain A2A message stays valid, and then its record names no capability.
+- Taking either party's key from an identity certificate. The script used fixed keys. §4.4 now says where the responder's key comes from.
 - Task and artifact responses, streaming, gRPC, a second SDK.
 
-Review items: A2 (decided), D5 (decided).
+Review items: A2 (decided), A4 (decided), D5 (decided).
 
 ---
 
@@ -521,7 +563,7 @@ An **agent** is AAP v0.3 conformant if it:
 A **registry** is AAP v0.3 conformant if it:
 
 1. Issues identity certificates per §3.2 and publishes its keys.
-2. Verifies the manifest signature on publish, refuses unusable keys, and serves the signed manifest and signature per §5.1.
+2. Verifies the manifest signature, or the card's AAP signature, on publish, refuses unusable keys, and serves what was signed per §5.1.
 
 The public test suite, [`@agentagora/protocol-compliance`](../packages/protocol-compliance/), tests a registry. An implementation states which tiers it passes. There is no badge and no registration programme. The suite does not yet test an agent, and its scenarios that touch settlement move out with the extension.
 
@@ -586,7 +628,7 @@ Added:
 - `request_hash`, `result_hash`, `receipt_hash`, and the event type `aap.invocation.failed` (§7).
 - `signed_manifest` and `manifest_signature` in a registry record (§5.1).
 - Error code -32009 (§6.2).
-- The A2A binding (§6.3).
+- The A2A binding (§6.3), and the signed Agent Card as its discovery document, with `agent_card` in a registry record (§4.4, §5.1).
 - A statement of what a verifier trusts a registry for (§5.3) and of what a record does not prove (§7.7).
 
 ---
@@ -597,6 +639,7 @@ Added:
 |---|---|
 | Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. The agent accepts both, echoes the request's version, and refuses any other with -32009. The code is defined in the SDK and not in `@agentagora/protocol` |
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
+| Signed Agent Card, `agent_card` record (§4.4, §5.1) | Not implemented. The registry accepts and serves manifests only |
 | Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
 | Scopes `agent.invoke`, `agent.publish` (§3.5) | The registry issues `["agent:publish"]` in every certificate |
 | `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
@@ -618,7 +661,7 @@ Added:
 | A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). All four are implemented. Settlement, AP2 carriage and the `pricing` and `accepts` manifest fields live in `@agentagora/settlement` |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
 | A3 MCP binding | Open | §7.8 |
-| A4 Manifest or Agent Card | Open | §4.2 |
+| A4 Manifest or Agent Card | Decided | §4.2, §4.4, §5.1, §6.3 |
 | A5 Single-party records | Open | §7.8 |
 | B1 Owner evidence | Open | §3.4 |
 | B2 Existing identities | Open | §3.2 |
@@ -643,6 +686,7 @@ Added:
 | v0.3-draft | 2026-12-21 | First working draft. Applies the recorded decisions on A1, A2 and D1 to D5, writes down the invocation records and the manifest signature as implemented, and marks every undecided item. |
 | v0.3-draft | 2026-12-22 | §12 points to the settlement extension draft. Open item on unknown `params` members. §14 rows on escrow events and mandates removed. |
 | v0.3-draft | 2026-12-22 | §4.2: a capability keeps members this draft does not define. §14 row on `pricing` and `accepts` removed: they now live in `@agentagora/settlement`. |
+| v0.3-draft | 2026-12-24 | A4: the manifest stays for the standalone binding; the A2A binding uses a signed Agent Card with an AAP extension entry (§4.4). Registry record and resolver steps for a card (§5.1, §5.2). Optional signed `capability` in the A2A block (§6.3). |
 
 ---
 
