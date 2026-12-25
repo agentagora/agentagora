@@ -14,6 +14,12 @@
 > **Do not invest new feature work here until the TypeScript SDK
 > reaches M3.** The 33-test suite continues to run in CI to keep the
 > existing code regression-free.
+>
+> It follows the v0.2 model: `price` and `accepts` are part of the
+> core manifest here. In the TypeScript packages they have moved to the
+> optional settlement extension (`@agentagora/settlement`), and the
+> v0.3 draft no longer has them in the core manifest. The skeleton will
+> be brought in line when it is revived.
 
 ```bash
 pip install -e .[dev]
