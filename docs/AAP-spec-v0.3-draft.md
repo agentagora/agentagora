@@ -105,6 +105,7 @@ An identity certificate is a JWT ([RFC 7519](https://www.rfc-editor.org/rfc/rfc7
 | `iat` | yes | Issued at, epoch seconds |
 | `exp` | yes | Expiry, epoch seconds |
 | `aap.owner` | yes | Owner identifier as the registry asserts it (§3.4) |
+| `aap.owner_domain` | no | A host whose document lists the AID (§3.4) |
 | `aap.pubkey` | yes | The agent's current Ed25519 public key, 32 bytes, base64url |
 | `aap.pubkey_from` | yes | When the current key was bound, a timestamp in the format of §6.1 |
 | `aap.scopes` | yes | Array of scope strings (§3.5). May be empty |
@@ -126,7 +127,9 @@ A registry MUST NOT issue a certificate whose lifetime exceeds 24 hours, SHOULD 
 
 The registry key set is selected by `kid`, unlike agent keys (§3.3): every key in it is served by the registry from `iss`. A registry that rotates its key adds the new key to the set before it signs with it, and keeps the old key in the set until every certificate the old key signed has expired. A registry that believes a key is compromised removes it from the set at once. A verifier MAY cache the key set for up to one hour, so a removed key is still accepted for up to that hour plus one certificate lifetime. When a certificate names a `kid` that is not in its copy, the verifier fetches the set again, at most once per certificate it checks.
 
-**Decided (A1).** `aap.settlement` leaves the certificate with A1 and is defined by the settlement extension. `aap.manifest_url` becomes optional, because a resolver already holds the record it would point to. `aap.did_placeholder` (v0.2 §3.3) is removed. Whether AAP accepts identities issued elsewhere (A2A signed cards, WIMSE or SPIFFE identifiers, `did:web`) as the subject of an owner binding is open (B2).
+**Decided (A1).** `aap.settlement` leaves the certificate with A1 and is defined by the settlement extension. `aap.manifest_url` becomes optional, because a resolver already holds the record it would point to. `aap.did_placeholder` (v0.2 §3.3) is removed.
+
+**Decided (B2).** The subject of a certificate is always an AID with an Ed25519 key. v0.3 accepts no identity issued elsewhere (WIMSE or SPIFFE identifiers, OIDC subjects, `did:web`) as the subject of an owner binding, and AAP issues one credential, this certificate. An A2A Agent Card is tied to an AID by its AAP extension entry (§4.4). An extension MAY define how another identity maps to an AID, without changing what a certificate's subject is.
 
 ### 3.3 Keys
 
@@ -178,24 +181,39 @@ An event's `timestamp` is chosen by its signer. Whoever holds a retired key that
 
 ### 3.4 Owner
 
-`aap.owner` is a string the registry asserts. The protocol does not define what it identifies. In the reference registry it is `gh:<login>` for the GitHub account that published the agent, which is a username and can be renamed, or an identifier the operator configured for a static token.
+`aap.owner` is a string the registry asserts, written `<provider>:<id>`: the account the publisher authenticated with, for example `gh:<numeric user id>`. `<id>` MUST be one the provider never reassigns, so not a username that can be renamed. A registry that authenticates owners by its own means, such as tokens its operator configures, uses a provider name that its published policy defines. An owner value says that someone signed in to that account. It says nothing about who holds the account.
 
-A verifier MUST NOT treat two AIDs with different `aap.owner` values, or two registrations in the same registry, as evidence of two different parties, unless the registry's published policy supports that reading. A registry that accepts open registration SHOULD publish its registration policy.
+**Owner domain.** `aap.owner_domain` is OPTIONAL. It is a host name, under the rules of §3.1. A registry includes it only when all of these hold:
 
-**Open (B1).** Which levels of owner evidence the spec recognises (self-asserted, domain-controlled, externally attested) and how a certificate states the level that applies.
+- the authenticated publisher of the AID asked for that host;
+- the document at `https://<host>/.well-known/aap-owner.json` lists the AID;
+- the registry checked the document within the 24 hours before it issues the certificate.
+
+The document is `{ "aids": ["aid:example:acme/code-review", ...] }`. AIDs match exactly, as in §3.1, and unknown members are ignored. A domain that stops listing the AID loses the claim within 24 hours plus one certificate lifetime.
+
+A verifier MAY fetch the document itself, so that it does not rest on the registry's word, but only for a host in a certificate it has verified. If the fetch fails or the AID is not listed, it disregards `aap.owner_domain`. A verifier ignores an `aap.owner_domain` that is not a valid host.
+
+A registry or verifier that fetches the document MUST use `https` on the default port, MUST NOT follow redirects, and MUST refuse a host that resolves to a loopback, private, link-local or unique-local address, checking again on the address it connects to. It SHOULD set a timeout and refuse a body over 64 KiB.
+
+`aap.owner_domain` says that whoever can serve that path on that HTTPS origin lists the agent. It says nothing about the legal entity behind the host. Under a shared hosting suffix where tenants control their own paths or subdomains, it is no stronger than the account. When a domain lapses, its next holder can claim agents under the same name.
+
+A verifier MUST NOT treat two AIDs with different `aap.owner` values, or two registrations in the same registry, as evidence of two different parties, unless the registry's published policy supports that reading. Equal `aap.owner` values from different registries are not evidence of one party either. A registry that accepts open registration SHOULD publish its registration policy.
+
+**Decided (B1).** Two levels: an account the registry authenticated, always present, and a domain that lists the agent, when the certificate carries `aap.owner_domain`. Owners attested by a third party are open.
 
 ### 3.5 Scopes
 
-`aap.scopes` is a list of strings the registry asserts about what the owner allows the agent to do. This draft defines two:
+`aap.scopes` is a list of strings the registry asserts about what the owner allows the agent to do. This draft defines one:
 
 ```
 agent.invoke    call other agents
-agent.publish   publish or update its own manifest
 ```
 
-The `agent.settle:*` and `agent.spend:*` scopes of v0.2 move to the settlement extension.
+A responder MUST refuse an authenticated request (§6.1) whose initiator's certificate does not carry `agent.invoke`. This is the first check after authentication, before the capability is looked up or the input validated, so a caller without the scope learns nothing about capabilities. The responder records the refusal as `aap.invocation.failed` (§7.4) and, in the standalone binding, answers -32002. How the error is carried in the A2A binding is open with its other failure mappings (§6.3). A responder whose cached certificate lacks the scope MAY resolve the initiator again, at most once per AID per minute, since the scope may have been granted since. Extensions MAY define other scopes, as the settlement extension does for the `agent.settle:*` and `agent.spend:*` scopes of v0.2. A responder ignores scopes it does not know.
 
-**Open (B3).** v0.2 required that an owner can revoke scopes through the registry and that responders enforce them. The reference SDK reads scopes and does not enforce them. Whether v0.3 keeps flat scopes, defines who enforces them, or replaces them with a delegation chain (person, agent, sub-agent) is not decided.
+An owner withdraws a scope by having the registry stop issuing it. The change reaches a verifier when its certificate expires (§3.2). A caller without the scope still writes refusal records into the responder's log. To stop an agent altogether, the registry stops issuing certificates for it (§3.3).
+
+**Decided (B3).** Flat scopes stay, with one core scope that the responder enforces. `agent.publish` of earlier drafts is removed: publishing is authenticated as the owner (§5.1), so the scope gated nothing. A delegation chain from a person to an agent to a sub-agent is not defined in v0.3. It is left until the A2A actor-chain proposal ([issue 2028](https://github.com/a2aproject/A2A/issues/2028)) or the IETF drafts on agent delegation settle a model AAP can carry.
 
 ---
 
@@ -512,7 +530,7 @@ A chain shows that the stored events were not edited or reordered and that none 
 | `aap.acknowledged` | Initiator | `responder`, `request_hash`, `result_hash`, `receipt_hash` |
 | `aap.conversation.archived` | Initiator | `status`. After a failure with a receipt also `request_hash`, `receipt_hash`. When no valid answer came back, `unconfirmed`: `true`, `request_hash`, `error_code` |
 
-A responder MUST write `aap.invocation.completed` or `aap.invocation.failed`, and never both, for every authenticated request. It writes `failed` when it refuses the request (unknown capability, invalid input) or when the handler fails. A responder MUST check that a result can be sent before it records completion. If the result cannot be carried, the call failed.
+A responder MUST write `aap.invocation.completed` or `aap.invocation.failed`, and never both, for every authenticated request. It writes `failed` when it refuses the request (unknown capability, invalid input, missing scope) or when the handler fails. A responder MUST check that a result can be sent before it records completion. If the result cannot be carried, the call failed.
 
 `error_code` is the numeric code from the error response, in clear. The responder's failure record MUST NOT contain the error message or details, which can carry internal detail. `capability` is omitted from a failure record when the request did not name one as a string, and from every event of a request in the A2A binding that carries no `capability` (§6.3).
 
@@ -587,13 +605,15 @@ Review items: C1 (implemented, to be recorded on issue 28), C2 (partly implement
 
 **Untrusted input.** In the standalone binding a responder MUST validate input before execution (§6.2). In the A2A binding no validation rule is defined yet (§4.4). Capability names, and skill ids in the A2A binding, are looked up as data: a name that matches an inherited property of the implementation language's map type MUST be treated as unknown.
 
-**Log growth.** Only authenticated requests write to a responder's log (§6.1). A responder SHOULD rate-limit per AID and per owner and answer with -32008.
+**Log growth.** Only authenticated requests write to a responder's log (§6.1). Scope refusals are authenticated and recorded, so the same limits apply to them (§3.5). A responder SHOULD rate-limit per AID and per owner and answer with -32008.
 
 **Keys.** §3.3.
 
 **Sybil identities.** The protocol does not prevent one party from registering many agents (§3.4).
 
 **Personal data.** A capability that declares `privacy.pii_handling: refuse` MUST reject input in which the responder detects personal data, and one that declares `redact` MUST redact before logging or processing. The records defined here hold digests and not payloads, but a digest of a small or guessable input can be confirmed by anyone who guesses it (C5).
+
+**Owner domain.** The registry and the verifier fetch a document from a host the publisher chose, and a domain proves only who can serve a path on it (§3.4).
 
 **Registry.** §5.3.
 
@@ -617,7 +637,7 @@ Conformance is self-declared and stated per role, against a named version of thi
 
 An **agent** is AAP v0.3 conformant if it:
 
-1. Authenticates requests per §6.1.
+1. Authenticates requests per §6.1 and enforces `agent.invoke` per §3.5.
 2. Signs requests and, in the standalone binding, responses per §6.2.
 3. Writes the events of §7.4 and returns a receipt per §7.5.
 4. Verifies receipts per §7.5 when it acts as initiator.
@@ -628,6 +648,7 @@ A **registry** is AAP v0.3 conformant if it:
 1. Issues identity certificates per §3.2, with `aap.record_hash` and a lifetime of at most 24 hours, and publishes its keys.
 2. Verifies the manifest signature, or the card's AAP signature, on publish, refuses unusable keys, and serves what was signed per §5.1.
 3. Rotates and revokes agent keys and keeps their history per §3.3.
+4. Asserts owners and owner domains per §3.4.
 
 The public test suite, [`@agentagora/protocol-compliance`](../packages/protocol-compliance/), tests a registry. An implementation states which tiers it passes. There is no badge and no registration programme. The suite does not yet test an agent, and its scenarios that touch settlement move out with the extension.
 
@@ -673,13 +694,15 @@ Breaking:
 - The reserved registry label `agentagora` and the self-hosted pointer document are removed (§3.1, §5.2).
 - The AID label is the registry's host name, and `iss` is `https://<label>` (§3.1, §3.2).
 - Certificates carry `aap.record_hash`, name their registry key by `kid`, and last at most 24 hours (§3.2).
+- An owner id is one the provider never reassigns. A certificate MAY carry a checked `aap.owner_domain` (§3.4).
+- A responder refuses an initiator without `agent.invoke`. The `agent.publish` scope is removed (§3.5).
 - A responder checks the addressee, then freshness, signature and nonce in that order, keeps nonces for the whole freshness window, and writes no record for a request that fails (§6.1).
 - Signed envelopes and events contain no non-integer number (§6.2, §7.1).
 
 Not carried over from v0.2.1, apart from settlement:
 
 - Replay rules on every signed message. They now apply to requests. Responses are bound by the checks in §6.2 and the receipt.
-- The revocation list (v0.2.1 §11.2). Replaced by short-lived certificates and revoked entries in the key history (§3.3). Scope revocation within `aap.token_ttl` (v0.2.1 §3.4) is open under B3.
+- The revocation list (v0.2.1 §11.2). Replaced by short-lived certificates and revoked entries in the key history (§3.3). Scope revocation within `aap.token_ttl` (v0.2.1 §3.4) is replaced by certificate expiry (§3.5).
 - Append-only, content-addressed manifests and version pinning by AID fragment (§4.3). The fragment has no defined meaning in this draft.
 - The resolver cache cap of `min(exp, manifest.ttl, 1 hour)`. Only `exp` remains.
 - YAML as a wire format, the SSE `endpoints.events` channel, `PATCH /v1/agents/{aid}`.
@@ -709,7 +732,8 @@ Added:
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
 | Signed Agent Card, `agent_card` record (§4.4, §5.1) | Not implemented. The registry accepts and serves manifests only |
 | Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
-| Scopes `agent.invoke`, `agent.publish` (§3.5) | The registry issues `["agent:publish"]` in every certificate |
+| Scope `agent.invoke`, enforced by the responder (§3.5) | The registry issues `["agent:publish"]` in every certificate. The SDK reads scopes and enforces none |
+| Owner ids that are never reassigned, `aap.owner_domain` (§3.4) | The registry issues `gh:<login>`, a username that can be renamed, or an owner id the operator configures for a static token. There is no `aap.owner_domain` and no domain check |
 | `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
 | Certificate issuer and expiry always checked, keys fetched from `<iss>` (§3.2) | The resolver has switches that turn both checks off, and fetches the key set from its configured base URL |
 | Label is the registry's host name, `iss` is `https://<label>`, record fetched from `https://<label>` (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The registry's `iss` is its configured public URL, unrelated to the label. The resolver queries its one base URL whatever the label, and does not compare `iss` with the label |
@@ -734,9 +758,9 @@ Added:
 | A3 MCP binding | Open | §7.8 |
 | A4 Manifest or Agent Card | Decided | §4.2, §4.4, §5.1, §5.2, §6.3, §13 |
 | A5 Single-party records | Open | §7.8 |
-| B1 Owner evidence | Open | §3.4 |
-| B2 Existing identities | Open | §3.2 |
-| B3 Delegation | Open | §3.5 |
+| B1 Owner evidence | Decided. Third-party attestation open | §3.2, §3.4, §8 |
+| B2 Existing identities | Decided: none accepted in v0.3 | §3.2 |
+| B3 Delegation | Decided. Delegation chain open | §3.5, §7.4, §8, §10 |
 | B4 AID portability | Decided. Successor statement open | §3.1, §3.2, §4.4, §5.2 |
 | B5 Registry as trust root | Decided. Transparency log open with C3 | §3.2, §3.3, §4.3, §5.3 |
 | C1 What a record proves | Implemented. Receipt required: decided on 2026-12-21 | §7.3 to §7.6 |
@@ -759,6 +783,7 @@ Added:
 | v0.3-draft | 2026-12-22 | §4.2: a capability keeps members this draft does not define. §14 row on `pricing` and `accepts` removed: they now live in `@agentagora/settlement`. |
 | v0.3-draft | 2026-12-24 | A4: the manifest stays for the standalone binding; the A2A binding uses a signed Agent Card with an AAP extension entry (§4.4). Registry record and resolver steps for a card (§5.1, §5.2). Optional signed `capability` in the A2A block (§6.3), and records without it (§7.4). §4.4 points to the open A2A issues and proposals on card signing. |
 | v0.3-draft | 2026-12-30 | B4: the AID label is the registry's host name and `iss` is `https://<label>`, and a resolver refuses an untrusted label before any request (§3.1, §3.2). A card or manifest from elsewhere is usable when its digest matches (§4.4, §5.2). B5: registry key rotation by `kid`, agent key rotation by a statement the old key signs on publish, with a key history and a revocation endpoint, revocation through certificates of at most 24 hours, and `aap.record_hash` against rollback (§3.2, §3.3, §4.3, §5.3). |
+| v0.3-draft | 2026-12-30 | B1: owner ids that are never reassigned, and an optional checked `aap.owner_domain` (§3.2, §3.4, §8). B2: no identity issued elsewhere is accepted as the subject (§3.2). B3: one core scope, `agent.invoke`, checked first after authentication; `agent.publish` removed; delegation chains deferred (§3.5, §8, §10). |
 
 ---
 
