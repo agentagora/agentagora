@@ -79,13 +79,19 @@ Review items: D1 (decided).
 aid:<registry>:<namespace>/<name>[#<fragment>]
 ```
 
-- `<registry>` is the label of the registry that issued the AID. Letters, digits, `.` and `-`.
+- `<registry>` is the DNS host name of the registry that issued the AID, in lowercase: dot-separated labels of 1 to 63 letters, digits and `-`, none starting or ending with `-`, with no trailing dot. An internationalised name is written in its A-label form. An IP address is not a valid label, and there is no port and no path.
 - `<namespace>` MUST be unique within the registry, and `<name>` within the namespace. Letters, digits, `_` and `-`.
 - `<fragment>` is OPTIONAL. Letters, digits, `_`, `-` and `.`.
 
-AIDs are case-sensitive. `aid:example:Alice/foo` and `aid:example:alice/foo` are different agents.
+AIDs are case-sensitive. `aid:example:Alice/foo` and `aid:example:alice/foo` are different agents. A label that contains an uppercase letter is not a valid AID.
 
-**Open (B4).** v0.2 reserved the label `agentagora` for a canonical public registry. Nobody operates one, and this draft reserves no label. The draft does not yet say how a verifier gets from a registry label to a registry URL, or what happens to an AID when an agent moves to another registry. Today a resolver is configured with the base URL of each registry it trusts.
+The registry's base URL is `https://<registry>`, and its certificates carry that URL as `iss` (§3.2). A resolver finds the registry from the AID alone. The label locates a registry and does not make it trusted: before it sends any request for an AID, a resolver MUST check that the label names a registry it is configured to trust, and refuse the AID otherwise. An AID that arrives in an unauthenticated request therefore cannot point the resolver at a host of the sender's choosing. In this document's examples, `example` stands for a registry host name ([RFC 2606](https://www.rfc-editor.org/rfc/rfc2606)).
+
+A resolver MAY offer a setting that maps a label to another base URL, for local testing. It MUST be off by default, and the resolver MUST report every AID it resolved through it. Under the setting, the mapped base URL is also the expected `iss`.
+
+An AID belongs to the registry that issued it. An agent that moves to another registry gets a new AID. Records made under the old AID stay verifiable for as long as the old registry issues certificates for it (§7.7).
+
+**Decided (B4).** v0.2 reserved the label `agentagora` for a canonical public registry. Nobody operates one, and this draft reserves no label. The label is the registry's host name. **Open:** a statement by which an old AID names its successor after a move.
 
 ### 3.2 Identity certificate
 
@@ -93,24 +99,32 @@ An identity certificate is a JWT ([RFC 7519](https://www.rfc-editor.org/rfc/rfc7
 
 | Claim | Required | Description |
 |---|---|---|
-| `iss` | yes | The registry's base URL |
+| `iss` | yes | The registry's base URL, `https://<registry>` with the label of §3.1 |
 | `sub` | yes | The AID |
 | `aud` | yes | Intended audience, `aap` unless the registry documents another value |
 | `iat` | yes | Issued at, epoch seconds |
 | `exp` | yes | Expiry, epoch seconds |
 | `aap.owner` | yes | Owner identifier as the registry asserts it (§3.4) |
-| `aap.pubkey` | yes | The agent's Ed25519 public key, 32 bytes, base64url |
+| `aap.pubkey` | yes | The agent's current Ed25519 public key, 32 bytes, base64url |
+| `aap.pubkey_from` | yes | When the current key was bound, a timestamp in the format of §6.1 |
 | `aap.scopes` | yes | Array of scope strings (§3.5). May be empty |
+| `aap.record_hash` | yes | Digest of the agent's current record (§5.1): of the bytes the manifest signature covers (§4.3), or of the JCS bytes of the card as published, its `signatures` included (§4.4) |
+| `aap.previous_keys` | no | The agent's earlier keys (§3.3). Absent when the agent has had one key |
 | `aap.manifest_url` | no | URL where the registry serves the agent's record |
+
+The JWT header MUST carry `alg` `EdDSA` and a `kid` that names exactly one key in the registry's key set.
 
 A verifier MUST:
 
-1. Verify the JWT signature against the registry's key set, served at `<iss>/.well-known/jwks.json`.
-2. Check that `iss` is a registry it is configured to trust, and that `sub` is the AID it asked for.
-3. Reject a certificate past its `exp`.
-4. Reject an `aap.pubkey` that is not a valid Ed25519 point or that has small order (§3.3).
+1. Check that `iss` is a registry it is configured to trust, that `iss` is `https://` followed by the label of the AID it asked for, and that `sub` is that AID. It does this before it fetches anything from `iss`.
+2. Verify the JWT signature under the key that `kid` names in the registry's key set, served at `<iss>/.well-known/jwks.json`. The key MUST have `kty` `OKP` and `crv` `Ed25519`. A key set in which two keys share a `kid` is refused.
+3. Reject a certificate past its `exp`, one whose `iat` is more than 30 seconds in the future, and one whose `exp` is more than 24 hours after its `iat`.
+4. Reject an `aap.pubkey`, or a key in `aap.previous_keys`, that is not a valid Ed25519 point or that has small order (§3.3).
+5. Check that `aap.record_hash` is the digest of the signed manifest or card it uses (§5.2).
 
-A registry SHOULD issue certificates with a short lifetime and issue a fresh one on each read, so that a certificate a verifier holds reflects the registry's current view.
+A registry MUST NOT issue a certificate whose lifetime exceeds 24 hours, SHOULD keep it to one hour or less, and SHOULD issue a fresh one on each read, so that a certificate a verifier holds reflects the registry's current view. The lifetime bounds how long a revoked agent key or an older record is still accepted (§3.3).
+
+The registry key set is selected by `kid`, unlike agent keys (§3.3): every key in it is served by the registry from `iss`. A registry that rotates its key adds the new key to the set before it signs with it, and keeps the old key in the set until every certificate the old key signed has expired. A registry that believes a key is compromised removes it from the set at once. A verifier MAY cache the key set for up to one hour, so a removed key is still accepted for up to that hour plus one certificate lifetime. When a certificate names a `kid` that is not in its copy, the verifier fetches the set again, at most once per certificate it checks.
 
 **Decided (A1).** `aap.settlement` leaves the certificate with A1 and is defined by the settlement extension. `aap.manifest_url` becomes optional, because a resolver already holds the record it would point to. `aap.did_placeholder` (v0.2 §3.3) is removed. Whether AAP accepts identities issued elsewhere (A2A signed cards, WIMSE or SPIFFE identifiers, `did:web`) as the subject of an owner binding is open (B2).
 
@@ -122,7 +136,45 @@ A verifier MUST also refuse a signature whose R value (its first 32 bytes) is a 
 
 `signature.key_id` on envelopes and events is a label chosen by the signer. A verifier MUST NOT use it to select a key. The key comes from the identity certificate of the AID that claims to have signed.
 
-**Open (B5).** Rotation and revocation. Today a registry binds one key to an AID on first publish and serves that key in every certificate. There is no protocol message to rotate it and no published revocation list. A verifier learns of a change only by resolving again, so the certificate lifetime and the resolver cache bound how long a stale key is accepted.
+A registry binds a key to an AID on first publish. After that the key changes only by rotation.
+
+**Rotation.** The owner rotates by publishing a record (§5.1) under the new key, signed by it, together with a rotation statement:
+
+```json
+{
+  "type": "aap.key.rotation",
+  "aid": "aid:example:acme/code-review",
+  "previous_pubkey": "<current key, base64url>",
+  "pubkey": "<new key, base64url>",
+  "timestamp": "2026-12-30T12:00:00.000Z",
+  "revoke_previous": false
+}
+```
+
+The header `x-aap-rotation` carries the JCS bytes of the statement, base64url, and `x-aap-rotation-signature` the signature of the current key over those bytes. The record's own signature shows the new key is held. The registry MUST check that the owner may publish this AID, that `type` is `aap.key.rotation`, that `aid` is the AID being published, that `previous_pubkey` is the key bound now and `pubkey` the key the record is published under, that the new key passes the checks above and has never been bound to this AID, that the timestamp is fresh as in §6.1, and that both signatures verify. It then binds the new key, moves the old one to `aap.previous_keys`, and stores the record, as one step. It applies the rotations of one AID one at a time. A statement cannot be replayed: once it has been applied, its `previous_pubkey` is no longer the key bound.
+
+A registry MAY, under a policy it publishes, rotate on the owner's authentication alone, for an owner who has lost the key. Such a publish carries no `x-aap-rotation-signature`, and the history records that the key did not sign the rotation. A lost key may later be found by someone else, and the owner SHOULD revoke it unless that can be ruled out.
+
+**Key history.** Each entry of `aap.previous_keys` is an object:
+
+| Member | Description |
+|---|---|
+| `pubkey` | The earlier key, base64url |
+| `from` | When it was bound, a timestamp in the format of §6.1 |
+| `until` | When it stopped being bound, in the same format |
+| `rotation` | `key` when the earlier key signed the rotation that ended it, `owner` when the registry rotated on the owner's authentication alone |
+| `statement`, `signature` | For `rotation` `key`: the rotation statement as received, base64url, and the earlier key's signature over it |
+| `revoked` | `true` when the owner reported the key compromised |
+
+The current key is bound from `aap.pubkey_from`. A registry MUST keep every entry for as long as it issues certificates for the AID. A verifier MAY check each `key` rotation against its statement, and then needs to trust the registry only for the first binding and for `owner` rotations (§5.3).
+
+**Which key a check uses.** A live check, of a request (§6.1) or of a receipt as it arrives (§7.5), uses `aap.pubkey` alone. A verifier whose check fails under a cached certificate MAY resolve the AID again and repeat the check, since the key may have been rotated since it cached it, at most once per AID per minute. A third party checking a record later (§7.6) uses the key that was bound at the event's `timestamp`: `aap.pubkey` when `timestamp` ≥ `aap.pubkey_from`, or the entry of `aap.previous_keys` with `from` ≤ `timestamp` < `until`. The choice depends only on the timestamp, so `key_id` still selects nothing.
+
+**Revocation.** An owner revokes the current key in a rotation with `revoke_previous: true`, and a retired key with `POST /v1/agents/{aid}/revocations`, authenticated as for publish, whose body names the key: `{ "aid": "...", "pubkey": "..." }`. No signature by the key is needed, since it may be in someone else's hands. A verifier MUST NOT accept a signature under a key marked `revoked`, whatever its date. It reports such a record as signed under a revoked key, not as forged: nothing dates the signature, so it cannot tell a record made before the compromise from one made after. A registry stops an agent by no longer issuing certificates for it. There is no revocation list: a revocation reaches a verifier when its certificate expires, within the lifetime of §3.2.
+
+An event's `timestamp` is chosen by its signer. Whoever holds a retired key that is not marked revoked can sign events dated inside that key's interval. Revocation also lets a signer disown its own records by reporting its key compromised (§7.7). Only external anchoring (C3) would bound either.
+
+**Decided (B5).** Registry key rotation through the key set (§3.2), agent key rotation with a key history, revocation through short-lived certificates, and a record digest in the certificate (§4.3). A transparency log of key bindings stays open with C3 (§5.3).
 
 ### 3.4 Owner
 
@@ -205,9 +257,9 @@ What the signature covers and what it does not:
 
 - An endpoint or capability changed in the registry's stored record after publish is detected, because the signed bytes no longer match.
 - A registry that replaces the key and the manifest together is not detected. The key comes from the registry's certificate, so the registry is the root of trust for it (§5.3).
-- An older manifest with a valid signature is accepted. The signature carries no version or time.
+- An older manifest with a valid signature is not accepted once the certificate that named it has expired. The signature carries no version or time, but each certificate names the current record by `aap.record_hash` (§3.2).
 
-**Open.** Rollback protection: a sequence number or timestamp inside the signed manifest, or a manifest digest in the identity certificate. This belongs with B5.
+**Decided (B5).** Rollback protection is the record digest in the certificate, not a sequence number in the manifest. A registry that certifies an older record itself is not detected (§5.3).
 
 **Open.** Numbers. The reference implementation refuses to sign a manifest that contains a non-integer number, so `sla.success_rate: 0.99` from the v0.2 example cannot be published. Either the manifest schema stops using non-integer numbers, or manifests are signed over plain JCS, the form in which results are hashed (§7.3).
 
@@ -247,15 +299,15 @@ An agent reached over the A2A binding is described by its A2A Agent Card ([A2A v
 - A verifier MUST verify over the card JSON as it was received, not over an object an A2A SDK parsed and serialised again. Such an SDK may rename members, drop unknown ones or drop defaults, and the bytes then differ. A related change is proposed in A2A, to sign the card as served ([PR 2593](https://github.com/a2aproject/A2A/pull/2593)).
 - The card is signed over plain JCS. The restriction on non-integer numbers (§6.2) does not apply, as in the rest of the A2A binding (§4.3 Open, §6.3).
 
-What the signature covers and what it does not is the same as for a manifest (§4.3): an edit after signing is detected, a registry that replaces key and card together is not, and an older card with a valid signature is accepted. So is an older signed manifest served in place of a current card, or the reverse: rollback protection (§4.3 Open) has to cover both kinds of record.
+What the signature covers and what it does not is the same as for a manifest (§4.3): an edit after signing is detected, a registry that replaces key and card together is not, and an older card is refused because its digest is not `aap.record_hash`. The digest covers both kinds of record, so an older signed manifest served in place of a current card, or the reverse, is refused too.
 
 **Owner.** `provider.organization` is written by whoever publishes the card. A verifier MUST NOT read it as the owner. The owner is `aap.owner` from the identity certificate (§3.4).
 
 **Open.** A2A section 8.4.1 removes fields that hold their default value before canonicalising, with rules that depend on whether an optional field was set. AAP removes nothing but `signatures`, so the two payloads are the same only when the card holds no such field. Until this draft fixes a rule, a publisher SHOULD NOT set an optional card field to its default value, and a registry stores the card exactly as published. The A2A rule is itself under discussion: section 8.4.1 keeps an optional field that was set to its default, while 8.4.2 and 8.4.3 say to remove every default-valued field ([issue 2249](https://github.com/a2aproject/A2A/issues/2249)), and released A2A SDKs produce different bytes for the same card ([issue 2122](https://github.com/a2aproject/A2A/issues/2122)). This draft revisits its rule once A2A settles one.
 
-**Open.** Whether a resolver may take the card from the agent's own `/.well-known/agent-card.json` instead of from the registry. The certificate always comes from the registry. This belongs with B4.
+**Decided (B4).** A resolver MAY take the card from somewhere other than the registry, such as the agent's own `/.well-known/agent-card.json` or a copy an A2A client already holds, only if its digest equals `aap.record_hash` in a certificate it verified, and the other checks of §5.2 pass. The certificate always comes from the registry. The same holds for a manifest.
 
-Review items: A4 (decided).
+Review items: A4, B4, B5 (decided).
 
 ---
 
@@ -267,9 +319,10 @@ A registry serves, under its base URL:
 
 ```
 GET  /.well-known/jwks.json     the keys that sign identity certificates
-GET  /v1/agents/{aid}           one agent's record
+GET  /v1/agents/{aid}           one agent's record, the AID percent-encoded
 GET  /v1/agents?q=...           search (OPTIONAL)
 POST /v1/agents                 publish or update a manifest or Agent Card (authenticated)
+POST /v1/agents/{aid}/revocations  revoke a retired agent key (authenticated, §3.3)
 ```
 
 The record for one agent contains at least:
@@ -284,33 +337,35 @@ For an agent reached over the A2A binding the record carries `agent_card` in pla
 
 A registry MAY return other fields, such as its own rendering of the manifest for search and display. A verifier MUST NOT rely on them.
 
-Publish carries the manifest as the request body, the agent's public key in `x-aap-pubkey` and the signature in `x-aap-signature`. A card is published the same way, with the header `x-aap-record: agent_card` and no `x-aap-signature`, since its signatures are inside it. A body without that header is a manifest. Before it stores a card the registry MUST check that `params.aid` is the AID being published, that the key is the one bound to that AID (or, on first publish, acceptable under §3.3), and that the AAP signature verifies (§4.4). An AID has one kind of record at a time. Publishing the other kind replaces it. How the publisher authenticates to the registry as an owner is the registry's concern.
+Publish carries the manifest as the request body, the agent's public key in `x-aap-pubkey` and the signature in `x-aap-signature`. A card is published the same way, with the header `x-aap-record: agent_card` and no `x-aap-signature`, since its signatures are inside it. A body without that header is a manifest. Before it stores a card the registry MUST check that `params.aid` is the AID being published, that the key is the one bound to that AID (or, on first publish, acceptable under §3.3), and that the AAP signature verifies (§4.4). An AID has one kind of record at a time. Publishing the other kind replaces it. A publish under a key other than the one bound is a rotation, and the registry refuses it without a valid rotation statement (§3.3). How the publisher authenticates to the registry as an owner is the registry's concern.
 
 ### 5.2 Resolver behaviour
 
 Given an AID, a resolver MUST:
 
-1. Fetch the agent's record from the registry that issued the AID.
+1. Refuse the AID, before any network request, unless its label names a registry the resolver is configured to trust (§3.1). Then fetch the agent's record from `https://<registry>/v1/agents/{aid}`, where `<registry>` is the AID's label (§3.1).
 2. Verify the identity certificate (§3.2).
 3. Verify the manifest signature against `aap.pubkey` and read the manifest from the signed bytes (§4.3), or, for a record with `agent_card`, verify the card's AAP signature and `params.aid` (§4.4).
-4. Refuse the agent if either check fails, or if the record carries neither a manifest signature nor a signed card.
-5. Cache the result no longer than the certificate's `exp`.
+4. Check that `aap.record_hash` is the digest of that manifest or card (§3.2).
+5. Refuse the agent if any check fails, or if the record carries neither a manifest signature nor a signed card.
+6. Cache the result no longer than the certificate's `exp`.
 
-A resolver MAY offer a setting that accepts a record with no manifest signature, for registries that predate this draft. It MUST be off by default, and the resolver MUST report that the manifest was not verified. The setting never applies to an `agent_card` record.
+A resolver MAY offer a setting that accepts a record with no manifest signature, for registries that predate this draft. It MUST be off by default, and the resolver MUST report that the manifest was not verified. The setting never applies to an `agent_card` record. For a record with no manifest signature, and only for it, a certificate without `aap.record_hash` is also accepted, and step 4 and §3.2 step 5 are skipped.
 
-**Open (B4).** The self-hosted pointer document of v0.2 §5.1 (`/.well-known/aap-agent.json`) is not carried into this draft. It was never implemented, and what replaces it depends on the AID decision.
+**Decided (B4).** The self-hosted pointer document of v0.2 §5.1 (`/.well-known/aap-agent.json`) is not carried into this draft. It was never implemented. The AID names its registry (§3.1), and a copy of the record from elsewhere is usable when its digest matches (§4.4).
 
 ### 5.3 What a verifier trusts a registry for
 
 A verifier that accepts a registry's certificates trusts that registry to:
 
-- bind each AID to the key its publisher holds, and not to a key of the registry's choosing;
+- bind each AID to the key its publisher holds, and not to a key of the registry's choosing, on first publish and at a rotation that the earlier key did not sign (§3.3). A rotation the earlier key signed can be checked against its statement;
+- keep the key history complete, and mark a key revoked when its owner reports it;
 - state the owner truthfully, to the standard its policy describes;
-- serve the current certificate and manifest or card, and not an older valid pair.
+- name the current record in `aap.record_hash`, and not an older one.
 
-Nothing in this draft lets a verifier detect a registry that breaks these. The manifest signature and the receipts are checked against a key the registry vouches for.
+Since the certificate expires within 24 hours and names its record by digest, nobody else on the path can serve an older record, or keep a revoked binding in use, beyond the certificate's lifetime. The registry itself can. Nothing in this draft lets a verifier detect a registry that breaks these rules. The manifest signature and the receipts are checked against a key the registry vouches for.
 
-**Open (B5).** A transparency log of key bindings, registry key rotation, and revocation. Until then, the registry is a trusted party and this section says so.
+**Decided (B5).** The registry stays a trusted party for these four points, and this section says so. A transparency log of key bindings, which would let a verifier detect a registry that breaks them, stays open with C3 (§7.8).
 
 ---
 
@@ -486,7 +541,7 @@ After this the initiator holds a statement signed by the responder that names th
 
 ### 7.6 Verifying a record
 
-Given a receipt and both parties' public keys, a third party can check:
+Given a receipt and both parties' public keys, a third party can check the following. A key is the one bound to the AID at the event's `timestamp`, taken from a current certificate with its key history (§3.3).
 
 1. The signature, so the responder made the statement.
 2. Given the request, that its hash equals `request_hash`, and that the request's own signature is the initiator's.
@@ -503,12 +558,13 @@ Given both chains, the initiator's `aap.acknowledged` and the responder's `aap.i
 - **Which runtime did the work.** The event is signed by the key in the identity certificate.
 - **That a refusal without a receipt answers the request that was sent.** Someone on the path can send the responder a damaged copy of a request and pass the signed refusal back. A refusal with a receipt cannot be substituted this way.
 - **That a conversation has one initiator.** Two callers who choose the same `conversation_id` write into the same responder chain. Each record still names its own request.
+- **That a record stays verifiable.** A third party takes the signer's key from a current certificate (§7.6). Once the registry stops issuing certificates for the AID, or the signer reports the key revoked, the record can no longer be checked. A signer can disown its own receipts this way (§3.3, C3).
 - **Anything a registry could falsify** (§5.3).
 
 ### 7.8 Open items for records
 
 - **C2.** A message that delivers the initiator's acknowledgement to the responder.
-- **C3.** A witness or transparency log with inclusion receipts, required or optional.
+- **C3.** A witness or transparency log with inclusion receipts, required or optional. It would also cover the registry's key bindings (§5.3) and bound backdated events under a retired key (§3.3).
 - **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
 - **C5.** What a record holds in clear and how a third party verifies a record it may only partly read. The responder's records hold digests and no payload. The capability name and both AIDs are in clear, and the reference initiator stores the error object of a failed call in its own chain (§14).
 - **C6.** Retention. v0.2 required 90 days. This draft sets no floor until C6 is decided.
@@ -569,8 +625,9 @@ An **agent** is AAP v0.3 conformant if it:
 
 A **registry** is AAP v0.3 conformant if it:
 
-1. Issues identity certificates per §3.2 and publishes its keys.
+1. Issues identity certificates per §3.2, with `aap.record_hash` and a lifetime of at most 24 hours, and publishes its keys.
 2. Verifies the manifest signature, or the card's AAP signature, on publish, refuses unusable keys, and serves what was signed per §5.1.
+3. Rotates and revokes agent keys and keeps their history per §3.3.
 
 The public test suite, [`@agentagora/protocol-compliance`](../packages/protocol-compliance/), tests a registry. An implementation states which tiers it passes. There is no badge and no registration programme. The suite does not yet test an agent, and its scenarios that touch settlement move out with the extension.
 
@@ -586,6 +643,7 @@ Maintained in this document. A new entry is added by a change to it.
 - **Error codes:** §6.2. The range -32099 to -32000 is reserved for AAP.
 - **Event types:** §7.4.
 - **Scopes:** §3.5.
+- **Certificate claims:** §3.2, and the members of `aap.previous_keys` in §3.3.
 
 ---
 
@@ -613,13 +671,15 @@ Breaking:
 - A resolver refuses an agent whose record has no manifest signature (§5.2).
 - Small-order keys and signatures with a small-order R are refused (§3.3).
 - The reserved registry label `agentagora` and the self-hosted pointer document are removed (§3.1, §5.2).
+- The AID label is the registry's host name, and `iss` is `https://<label>` (§3.1, §3.2).
+- Certificates carry `aap.record_hash`, name their registry key by `kid`, and last at most 24 hours (§3.2).
 - A responder checks the addressee, then freshness, signature and nonce in that order, keeps nonces for the whole freshness window, and writes no record for a request that fails (§6.1).
 - Signed envelopes and events contain no non-integer number (§6.2, §7.1).
 
 Not carried over from v0.2.1, apart from settlement:
 
 - Replay rules on every signed message. They now apply to requests. Responses are bound by the checks in §6.2 and the receipt.
-- Key rotation, the revocation list and scope revocation within `aap.token_ttl` (v0.2.1 §11.2, §3.4). Open under B5 and B3.
+- The revocation list (v0.2.1 §11.2). Replaced by short-lived certificates and revoked entries in the key history (§3.3). Scope revocation within `aap.token_ttl` (v0.2.1 §3.4) is open under B3.
 - Append-only, content-addressed manifests and version pinning by AID fragment (§4.3). The fragment has no defined meaning in this draft.
 - The resolver cache cap of `min(exp, manifest.ttl, 1 hour)`. Only `exp` remains.
 - YAML as a wire format, the SSE `endpoints.events` channel, `PATCH /v1/agents/{aid}`.
@@ -637,6 +697,7 @@ Added:
 - Error code -32009 (§6.2).
 - The A2A binding (§6.3), and the signed Agent Card as its discovery document, with `agent_card` in a registry record (§4.4, §5.1).
 - A statement of what a verifier trusts a registry for (§5.3) and of what a record does not prove (§7.7).
+- Agent key rotation by a signed rotation statement on publish, `POST /v1/agents/{aid}/revocations`, and the certificate claims `aap.pubkey_from` and `aap.previous_keys` (§3.3).
 
 ---
 
@@ -651,7 +712,10 @@ Added:
 | Scopes `agent.invoke`, `agent.publish` (§3.5) | The registry issues `["agent:publish"]` in every certificate |
 | `aud` is `aap` (§3.2) | The registry issues `aud: "agentagora"`. The resolver checks `aud` only when configured to |
 | Certificate issuer and expiry always checked, keys fetched from `<iss>` (§3.2) | The resolver has switches that turn both checks off, and fetches the key set from its configured base URL |
-| No reserved registry label, record fetched from the registry that issued the AID (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The resolver queries its one base URL whatever the label |
+| Label is the registry's host name, `iss` is `https://<label>`, record fetched from `https://<label>` (§3.1, §5.2) | `createAgent` defaults the label to `agentagora`. The registry's `iss` is its configured public URL, unrelated to the label. The resolver queries its one base URL whatever the label, and does not compare `iss` with the label |
+| `aap.record_hash` in every certificate, lifetime at most 24 hours (§3.2) | Not implemented. Certificates carry no record digest. They last one hour. The lifetime is configurable in code, without a cap. The resolver does not check `iat` or the 24-hour cap |
+| Registry key rotation through the key set (§3.2) | The registry signs with one key and serves one key. The resolver selects the key by `kid`, fetches the set again once on an unknown `kid`, takes the first matching key without refusing duplicate `kid`s, and caches the set for five minutes by default |
+| Agent key rotation, key history, revocation (§3.3) | Not implemented. The registry pins the key on first publish and refuses a publish under any other key. A row with an empty pin is reset by the operator, outside the protocol. There is no rotation statement, no revocation endpoint, no `aap.previous_keys`, no re-resolve after a failed check, and no key choice by timestamp |
 | Initiator records hold no error text (§7.4, §8) | `aap.conversation.archived` after a failure stores the whole error object |
 | `aap.feedback.recorded` is outside the core (§7.4) | The client can write feedback events |
 | A record always has a signed manifest (§5.1) | Rows published before the signature was stored are served without one. Without a configured issuer the registry serves a placeholder certificate |
@@ -673,8 +737,8 @@ Added:
 | B1 Owner evidence | Open | §3.4 |
 | B2 Existing identities | Open | §3.2 |
 | B3 Delegation | Open | §3.5 |
-| B4 AID portability | Open | §3.1, §5.2 |
-| B5 Registry as trust root | Open, stated as it is | §3.3, §4.3, §5.3 |
+| B4 AID portability | Decided. Successor statement open | §3.1, §3.2, §4.4, §5.2 |
+| B5 Registry as trust root | Decided. Transparency log open with C3 | §3.2, §3.3, §4.3, §5.3 |
 | C1 What a record proves | Implemented. Receipt required: decided on 2026-12-21 | §7.3 to §7.6 |
 | C2 Counterparty evidence | Partly implemented | §7.5, §7.8 |
 | C3 Omission and forking | Open | §7.7, §7.8 |
@@ -694,6 +758,7 @@ Added:
 | v0.3-draft | 2026-12-22 | §12 points to the settlement extension draft. Open item on unknown `params` members. §14 rows on escrow events and mandates removed. |
 | v0.3-draft | 2026-12-22 | §4.2: a capability keeps members this draft does not define. §14 row on `pricing` and `accepts` removed: they now live in `@agentagora/settlement`. |
 | v0.3-draft | 2026-12-24 | A4: the manifest stays for the standalone binding; the A2A binding uses a signed Agent Card with an AAP extension entry (§4.4). Registry record and resolver steps for a card (§5.1, §5.2). Optional signed `capability` in the A2A block (§6.3), and records without it (§7.4). §4.4 points to the open A2A issues and proposals on card signing. |
+| v0.3-draft | 2026-12-30 | B4: the AID label is the registry's host name and `iss` is `https://<label>`, and a resolver refuses an untrusted label before any request (§3.1, §3.2). A card or manifest from elsewhere is usable when its digest matches (§4.4, §5.2). B5: registry key rotation by `kid`, agent key rotation by a statement the old key signs on publish, with a key history and a revocation endpoint, revocation through certificates of at most 24 hours, and `aap.record_hash` against rollback (§3.2, §3.3, §4.3, §5.3). |
 
 ---
 
