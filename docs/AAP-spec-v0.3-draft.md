@@ -173,11 +173,11 @@ The current key is bound from `aap.pubkey_from`. A registry MUST keep every entr
 
 **Which key a check uses.** A live check, of a request (§6.1) or of a receipt as it arrives (§7.5), uses `aap.pubkey` alone. A verifier whose check fails under a cached certificate MAY resolve the AID again and repeat the check, since the key may have been rotated since it cached it, at most once per AID per minute. A third party checking a record later (§7.6) uses the key that was bound at the event's `timestamp`: `aap.pubkey` when `timestamp` ≥ `aap.pubkey_from`, or the entry of `aap.previous_keys` with `from` ≤ `timestamp` < `until`. The choice depends only on the timestamp, so `key_id` still selects nothing.
 
-**Revocation.** An owner revokes the current key in a rotation with `revoke_previous: true`, and a retired key with `POST /v1/agents/{aid}/revocations`, authenticated as for publish, whose body names the key: `{ "aid": "...", "pubkey": "..." }`. No signature by the key is needed, since it may be in someone else's hands. A verifier MUST NOT accept a signature under a key marked `revoked`, whatever its date. It reports such a record as signed under a revoked key, not as forged: nothing dates the signature, so it cannot tell a record made before the compromise from one made after. A registry stops an agent by no longer issuing certificates for it. There is no revocation list: a revocation reaches a verifier when its certificate expires, within the lifetime of §3.2.
+**Revocation.** An owner revokes the current key in a rotation with `revoke_previous: true`, and a retired key with `POST /v1/agents/{aid}/revocations`, authenticated as for publish, whose body names the key: `{ "aid": "...", "pubkey": "..." }`. No signature by the key is needed, since it may be in someone else's hands. A verifier MUST NOT accept a signature under a key marked `revoked`, whatever its date, unless the event is anchored before the key's `until` (§7.8). A revoked key is always a retired one, and the revocation came no earlier than `until`. A log head (§7.8) signed under the key stays valid, since the registry registered it while the key was bound. It reports any other record under a revoked key as signed under a revoked key, not as forged: the event's own timestamp does not date the signature, so without an anchor it cannot tell a record made before the compromise from one made after. A registry stops an agent by no longer issuing certificates for it. There is no revocation list: a revocation reaches a verifier when its certificate expires, within the lifetime of §3.2.
 
-An event's `timestamp` is chosen by its signer. Whoever holds a retired key that is not marked revoked can sign events dated inside that key's interval. Revocation also lets a signer disown its own records by reporting its key compromised (§7.7). Only external anchoring (C3) would bound either.
+An event's `timestamp` is chosen by its signer. Whoever holds a retired key that is not marked revoked can sign events dated inside that key's interval. Revocation also lets a signer disown its own records by reporting its key compromised (§7.7). Anchoring bounds both for an agent that anchors (§7.8): an event anchored before the key's `until` was signed while the key was bound, and stays accepted if the key is revoked later. An agent that anchors registers a final head before it rotates (§7.8 rule 3). For an agent that does not anchor, neither is bounded.
 
-**Decided (B5).** Registry key rotation through the key set (§3.2), agent key rotation with a key history, revocation through short-lived certificates, and a record digest in the certificate (§4.3). A transparency log of key bindings stays open with C3 (§5.3).
+**Decided (B5).** Registry key rotation through the key set (§3.2), agent key rotation with a key history, revocation through short-lived certificates, and a record digest in the certificate (§4.3). A transparency log of key bindings stays open (§5.3, §7.9).
 
 ### 3.4 Owner
 
@@ -259,6 +259,8 @@ A manifest MUST contain `manifest_version`, `aid`, `endpoints.rpc` and at least 
 
 `manifest_version` is the version of the manifest schema, not of the manifest's content. This draft keeps `manifest_version: 1`.
 
+`endpoints.log` is OPTIONAL: the https URL where an agent that anchors serves inclusion proofs (§7.8).
+
 **Decided (A1).** `pricing` and `accepts` are no longer required. They are defined by the settlement extension, and a manifest without them describes a capability with no payment terms. `sla` stays optional and informative.
 
 A capability MAY carry members that this draft does not define. Extensions define them, as the settlement extension defines `pricing` and `accepts`. An implementation MUST keep such members in the signed manifest it stores and serves (§4.3), and a reader that does not know a member ignores it. A registry that implements an extension MAY refuse a manifest whose members for that extension are malformed.
@@ -307,6 +309,7 @@ An agent reached over the A2A binding is described by its A2A Agent Card ([A2A v
 - `params.aid` is REQUIRED. It is the AID the card speaks for, and MUST equal the AID that was resolved.
 - `params.skills` is OPTIONAL. Each key MUST be the `id` of an entry in the card's `skills`. Its `input_schema` and `output_schema` are JSON Schema documents, which an A2A skill cannot state. In this binding they are informative: how they apply to the parts of an A2A message is not defined yet, so the input and output rules of §8 apply to the standalone binding only. Skill ids are free strings in A2A, and the lookup rule of §8 applies to `params.skills` keys.
 - `params.privacy` is OPTIONAL and has the meaning it has in a manifest (§8).
+- `params.log` is OPTIONAL and has the meaning of `endpoints.log` in a manifest (§4.2, §7.8).
 - A card member that has a counterpart in the manifest (§4.1) is not repeated in `params`. A reader takes the endpoint from a `supportedInterfaces` entry whose `protocolBinding` is one §6.3 covers (`JSONRPC` or `HTTP+JSON`), and the description and skills from the card.
 
 **Signature.** The card MUST carry, in `signatures`, a detached JWS made with the agent's key, as A2A v1.0 section 8.4 defines it: the payload is the JCS bytes of the card as published with `signatures` removed and nothing else removed, and the signing input is `BASE64URL(protected) || "." || BASE64URL(payload)`. This differs from a manifest signature, which is over the JCS bytes directly (§4.3).
@@ -341,6 +344,8 @@ GET  /v1/agents/{aid}           one agent's record, the AID percent-encoded
 GET  /v1/agents?q=...           search (OPTIONAL)
 POST /v1/agents                 publish or update a manifest or Agent Card (authenticated)
 POST /v1/agents/{aid}/revocations  revoke a retired agent key (authenticated, §3.3)
+POST /v1/agents/{aid}/heads     register a log head (authenticated, §7.8)
+GET  /v1/agents/{aid}/heads     the agent's registered heads (§7.8)
 ```
 
 The record for one agent contains at least:
@@ -379,11 +384,14 @@ A verifier that accepts a registry's certificates trusts that registry to:
 - bind each AID to the key its publisher holds, and not to a key of the registry's choosing, on first publish and at a rotation that the earlier key did not sign (§3.3). A rotation the earlier key signed can be checked against its statement;
 - keep the key history complete, and mark a key revoked when its owner reports it;
 - state the owner truthfully, to the standard its policy describes;
-- name the current record in `aap.record_hash`, and not an older one.
+- name the current record in `aap.record_hash`, and not an older one;
+- register only heads consistent with the last one, record when it registered each by its own clock, and serve the same heads to every verifier (§7.8).
 
 Since the certificate expires within 24 hours and names its record by digest, nobody else on the path can serve an older record, or keep a revoked binding in use, beyond the certificate's lifetime. The registry itself can. Nothing in this draft lets a verifier detect a registry that breaks these rules. The manifest signature and the receipts are checked against a key the registry vouches for.
 
-**Decided (B5).** The registry stays a trusted party for these four points, and this section says so. A transparency log of key bindings, which would let a verifier detect a registry that breaks them, stays open with C3 (§7.8).
+**Decided (B5).** The registry stays a trusted party for these points, and this section says so. A transparency log of key bindings, which would let a verifier detect a registry that breaks them, stays open (§7.9).
+
+**Decided (C3).** The registry is also the timestamp for anchoring (§7.8), so the last point is trusted in the same way. Witnesses that would let verifiers compare the heads they were served are open (§7.9).
 
 ---
 
@@ -391,7 +399,7 @@ Since the certificate expires within 24 hours and names its record by digest, no
 
 A request is one call from an initiator to a capability of a responder. AAP defines what the initiator signs and how the responder authenticates it. There are two bindings: a standalone JSON-RPC envelope (§6.2) and an A2A extension (§6.3). The record format in §7 is the same for both. The A2A binding does not yet define everything the standalone binding does (§6.3).
 
-**Decided (A1, A2).** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange. Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.8).
+**Decided (A1, A2).** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange. Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.9).
 
 ### 6.1 Authenticating a request
 
@@ -552,6 +560,7 @@ An initiator MUST accept a receipt only if all of these hold, and MUST otherwise
 4. `data.request_hash` equals the hash of the request it sent.
 5. For a success, `data.result_hash` equals the hash of the result it received. For a failure, `data.error_code` equals the code in the error response. A receipt that states no outcome is rejected.
 6. The event signature verifies under the responder's key.
+7. `timestamp` is no more than 5 minutes before and no more than 30 seconds after the moment the initiator received the response. A late receipt makes the response invalid, and the initiator archives the call as `unconfirmed` (§7.4).
 
 The initiator then records `receipt_hash`: in `aap.acknowledged` after a success, in `aap.conversation.archived` after a failure.
 
@@ -565,24 +574,89 @@ Given a receipt and both parties' public keys, a third party can check the follo
 2. Given the request, that its hash equals `request_hash`, and that the request's own signature is the initiator's.
 3. Given a result, that its hash equals `result_hash`.
 
+Given a registered head and an inclusion proof, a third party can also check that an event existed when the registry registered the head (§7.8).
+
 Given both chains, the initiator's `aap.acknowledged` and the responder's `aap.invocation.completed` carry the same digests or they do not. A mismatch shows the parties disagree without revealing either payload.
 
 ### 7.7 What a record does not prove
 
 - **That the initiator received the result.** The initiator's acknowledgement stays in its own chain. Delivering it to the responder is open (C2).
-- **That nothing was left out.** Either party can drop a whole conversation or keep a second chain. External anchoring is open (C3).
+- **That nothing was left out.** An agent that does not anchor can drop a whole conversation or keep a second chain. One that anchors can still leave out an event nobody else holds. An event somebody else holds shows as left out (§7.8).
 - **That the request was received**, when the responder never wrote a started event.
 - **That a chain which stops is finished.** "Still running", "finished and withheld" and "crashed" look the same.
 - **Which runtime did the work.** The event is signed by the key in the identity certificate.
 - **That a refusal without a receipt answers the request that was sent.** Someone on the path can send the responder a damaged copy of a request and pass the signed refusal back. A refusal with a receipt cannot be substituted this way.
 - **That a conversation has one initiator.** Two callers who choose the same `conversation_id` write into the same responder chain. Each record still names its own request.
-- **That a record stays verifiable.** A third party takes the signer's key from a current certificate (§7.6). Once the registry stops issuing certificates for the AID, or the signer reports the key revoked, the record can no longer be checked. A signer can disown its own receipts this way (§3.3, C3).
+- **That a record stays verifiable.** A third party takes the signer's key from a current certificate (§7.6), and an anchor from the registry (§7.8). Once the registry stops issuing certificates for the AID, the record can no longer be checked. A signer that revokes its key disowns every receipt it did not anchor before the key's `until` (§3.3). An agent that anchors has up to 24 hours to do this, and then shows the receipt as left out. A receipt is durable only once its holder has the inclusion proof.
 - **Anything a registry could falsify** (§5.3).
 
-### 7.8 Open items for records
+### 7.8 Anchoring
+
+An agent MAY anchor its records. Anchoring dates an event by something its signer does not set: the time a registry registered a head that covers it.
+
+**Log.** An agent that anchors keeps one log: an append-only Merkle tree, as defined in [RFC 9162](https://www.rfc-editor.org/rfc/rfc9162) section 2.1.1 with SHA-256, over the event hashes (§7.1) of every event it writes, in every conversation, in the order it writes them. A leaf is the 32 bytes of an event hash. The log is kept in addition to the chains (§7.2).
+
+**Head.** A head states the size and root of the log:
+
+```json
+{
+  "type": "aap.log.head",
+  "aid": "aid:example:bob/echo",
+  "tree_size": 1024,
+  "root_hash": "sha256:4c1e...90ab"
+}
+```
+
+The agent signs the JCS bytes of the head with its key, a detached signature. `tree_size` is an integer of at least 1.
+
+**Registering a head.** The agent sends `POST /v1/agents/{aid}/heads`, authenticated as for publish, with the body `{ "head": {...}, "signature": "...", "consistency": ["sha256:...", ...] }`. `consistency` is the consistency proof of RFC 9162 section 2.1.4 from the last head registered for the AID to this one, and is empty for the first. The registry MUST check that the owner may publish this AID, that `type` is `aap.log.head`, that `aid` is the AID, that the signature verifies under the key bound now (§3.3), that `tree_size` is greater than that of the last registered head, and that the consistency proof verifies (RFC 9162 section 2.1.4.2). It then stores the head and signature with `registered_at`, the time by its own clock in the format of §6.1. It registers the heads and the rotations (§3.3) of one AID one at a time, and MUST keep every head for as long as it issues certificates for the AID. A registry MAY limit how often an AID registers heads, but MUST accept at least one head per AID per hour.
+
+`GET /v1/agents/{aid}/heads?after=<timestamp>` returns, oldest first, the heads registered after `timestamp`, each as `{ "head", "signature", "registered_at" }`, a page at a time with a `next` cursor. Without `after` it starts at the first head.
+
+**Reset.** An agent that has lost its log starts a new one by registering a head with `"reset": true` in the body and an empty `consistency`. The registry accepts it on the owner's authentication, under the same checks otherwise, and serves it marked as a reset. Earlier heads are kept, and events they cover stay anchored. Events the lost log held and no earlier head covers show as left out.
+
+**Inclusion proofs.** An agent that anchors serves, at the URL in `endpoints.log` (§4.2) or `params.log` (§4.4), `GET <log>/inclusion?event_hash=<sha256:...>&tree_size=<n>`, which returns `{ "leaf_index", "tree_size", "path" }`, the inclusion proof of RFC 9162 section 2.1.3 with each hash in the format of §1.3. An event hash appears in the log once. The agent MUST answer for every event in its log and every registered `tree_size` that covers it, for as long as it keeps the event (C6). It SHOULD answer anyone who names the event hash, and MAY rate-limit. An initiator SHOULD fetch the proof for a receipt once a head that covers it is registered, and keep it with the receipt, so that the receipt can be checked without the agent.
+
+**Obligations.** From its first registered head on, an agent that anchors MUST:
+
+1. Put every event it writes into the one log.
+2. Register, within 24 hours after each event's `timestamp`, a head that covers the event.
+3. Before it publishes a rotation statement (§3.3), register a head that covers every event signed under the current key, unless the last registered head already does. An event it signs under that key after this head cannot be shown to have been signed while the key was bound. After a rotation on the owner's authentication alone, events written since the last head are in the same position.
+
+**Verifying an anchor.** An event is **anchored at** `registered_at` when all of these hold:
+
+1. The head is among those the registry serves for the event's `actor_aid`.
+2. The head's signature verifies under the key bound to the AID at `registered_at` (§3.3).
+3. The inclusion proof verifies the event hash against `root_hash` at `tree_size` (RFC 9162 section 2.1.3.2).
+4. The event's `timestamp` is no later than `registered_at` plus 30 seconds.
+
+The event then existed at `registered_at`. The agent chooses which `tree_size` it proves against, so a verifier takes the earliest head for which it holds a valid proof. A head under a key that was later revoked is still valid: it was registered while the key was bound.
+
+For an event of an agent that anchors, dated at or after the agent's first registered head, a verifier reports one of:
+
+- **Anchored**, when it is anchored within 24 hours after its `timestamp`.
+- **Anchored late**, when it is anchored only later than that.
+- **Pending**, when it is not anchored and its `timestamp` is less than 24 hours ago.
+- **Left out**, when it is not anchored and its `timestamp` is 24 hours ago or more. A verifier cannot tell an event the agent left out of its log from a proof it withheld. Either way the agent broke rule 1 or 2. An event kept in a second chain, outside the log, shows this way.
+
+If the event is signed under a retired key, the verifier also reports whether it is anchored before the key's `until`. If it is not, nothing shows the event was signed while the key was bound, whatever the outcome above, and under a revoked key it is not accepted (§3.3). Events dated before the first head get no outcome.
+
+Left out is evidence against the agent only for an event a counterparty received and checked when it was made, such as a receipt that passed §7.5. A party that held the agent's key could otherwise sign events nobody checked and have them show as left out.
+
+What anchoring does not show:
+
+- **Events nobody else holds.** Only an event another party holds can be shown left out. A responder's started events and an initiator's own events are usually held by nobody else (C2).
+- **A registry that equivocates.** A registry can serve different heads to different verifiers, or register heads that are not consistent. The registry is trusted for this (§5.3).
+- **Who wrote an anchored event.** Registering a head needs the owner's authentication as well as the key. A party holding both could anchor events of its own.
+- **Anything without the registry.** `registered_at` is the registry's statement, served on request like the key history, and not signed. A verifier checks an anchor against the registry, and anchors are gone once the registry stops serving the AID's heads.
+- **When an event was made**, beyond the two bounds: not earlier than the receipt check allows (§7.5), not later than `registered_at`.
+
+**Decided (C3).** Anchoring is optional for an agent and required of a registry (§10). An agent's log is a Merkle tree it keeps itself, and the registry dates its heads. AAP defines no separate log operator. Witnesses that would let verifiers compare the heads and key history they were served stay open (§7.9).
+
+### 7.9 Open items for records
 
 - **C2.** A message that delivers the initiator's acknowledgement to the responder.
-- **C3.** A witness or transparency log with inclusion receipts, required or optional. It would also cover the registry's key bindings (§5.3) and bound backdated events under a retired key (§3.3).
+- **Witnesses (C3).** A way for verifiers to check that a registry serves the same heads and the same key history to all of them (§5.3, §7.8).
 - **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
 - **C5.** What a record holds in clear and how a third party verifies a record it may only partly read. The responder's records hold digests and no payload. The capability name and both AIDs are in clear, and the reference initiator stores the error object of a failed call in its own chain (§14).
 - **C6.** Retention. v0.2 required 90 days. This draft sets no floor until C6 is decided.
@@ -613,6 +687,8 @@ Review items: C1 (implemented, to be recorded on issue 28), C2 (partly implement
 
 **Personal data.** A capability that declares `privacy.pii_handling: refuse` MUST reject input in which the responder detects personal data, and one that declares `redact` MUST redact before logging or processing. The records defined here hold digests and not payloads, but a digest of a small or guessable input can be confirmed by anyone who guesses it (C5).
 
+**Anchoring.** Registered heads tell anyone how many events an agent has written and when. An inclusion proof discloses leaf and subtree hashes of the log and nothing of any event's content, and anyone who has an event hash can confirm that it is in the log. An agent that does not want its volume of work public does not anchor (§7.8, C5).
+
 **Owner domain.** The registry and the verifier fetch a document from a host the publisher chose, and a domain proves only who can serve a path on it (§3.4).
 
 **Registry.** §5.3.
@@ -642,6 +718,7 @@ An **agent** is AAP v0.3 conformant if it:
 3. Writes the events of §7.4 and returns a receipt per §7.5.
 4. Verifies receipts per §7.5 when it acts as initiator.
 5. Resolves and verifies other agents per §5.2.
+6. If it anchors, keeps the log and meets the obligations of §7.8.
 
 A **registry** is AAP v0.3 conformant if it:
 
@@ -649,6 +726,7 @@ A **registry** is AAP v0.3 conformant if it:
 2. Verifies the manifest signature, or the card's AAP signature, on publish, refuses unusable keys, and serves what was signed per §5.1.
 3. Rotates and revokes agent keys and keeps their history per §3.3.
 4. Asserts owners and owner domains per §3.4.
+5. Registers and serves log heads per §7.8.
 
 The public test suite, [`@agentagora/protocol-compliance`](../packages/protocol-compliance/), tests a registry. An implementation states which tiers it passes. There is no badge and no registration programme. The suite does not yet test an agent, and its scenarios that touch settlement move out with the extension.
 
@@ -665,6 +743,7 @@ Maintained in this document. A new entry is added by a change to it.
 - **Event types:** §7.4.
 - **Scopes:** §3.5.
 - **Certificate claims:** §3.2, and the members of `aap.previous_keys` in §3.3.
+- **Signed statement types:** `aap.key.rotation` (§3.3), `aap.log.head` (§7.8).
 
 ---
 
@@ -698,6 +777,8 @@ Breaking:
 - A responder refuses an initiator without `agent.invoke`. The `agent.publish` scope is removed (§3.5).
 - A responder checks the addressee, then freshness, signature and nonce in that order, keeps nonces for the whole freshness window, and writes no record for a request that fails (§6.1).
 - Signed envelopes and events contain no non-integer number (§6.2, §7.1).
+- An initiator rejects a receipt whose `timestamp` is outside the window of §7.5.
+- A signature under a revoked key is accepted when the event was anchored before the key's `until` (§3.3).
 
 Not carried over from v0.2.1, apart from settlement:
 
@@ -721,6 +802,7 @@ Added:
 - The A2A binding (§6.3), and the signed Agent Card as its discovery document, with `agent_card` in a registry record (§4.4, §5.1).
 - A statement of what a verifier trusts a registry for (§5.3) and of what a record does not prove (§7.7).
 - Agent key rotation by a signed rotation statement on publish, `POST /v1/agents/{aid}/revocations`, and the certificate claims `aap.pubkey_from` and `aap.previous_keys` (§3.3).
+- Optional anchoring: an agent's Merkle log of event hashes, heads registered and served at `/v1/agents/{aid}/heads`, inclusion proofs at `endpoints.log`, and a log reset (§3.3, §5.1, §7.8).
 
 ---
 
@@ -746,6 +828,7 @@ Added:
 | Event hash covers `alg`, `key_id`, `value` of the signature only (§7.1) | True in the SDK. The registry's event verification keeps extra members of `signature` |
 | Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
 | Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
+| Anchoring, the receipt timestamp check (§7.5, §7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads. The initiator does not check the receipt's `timestamp` |
 
 ---
 
@@ -755,20 +838,20 @@ Added:
 |---|---|---|
 | A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). All four are implemented. Settlement, AP2 carriage and the `pricing` and `accepts` manifest fields live in `@agentagora/settlement` |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
-| A3 MCP binding | Open | §7.8 |
+| A3 MCP binding | Open | §7.9 |
 | A4 Manifest or Agent Card | Decided | §4.2, §4.4, §5.1, §5.2, §6.3, §13 |
-| A5 Single-party records | Open | §7.8 |
+| A5 Single-party records | Open | §7.9 |
 | B1 Owner evidence | Decided. Third-party attestation open | §3.2, §3.4, §8 |
 | B2 Existing identities | Decided: none accepted in v0.3 | §3.2 |
 | B3 Delegation | Decided. Delegation chain open | §3.5, §7.4, §8, §10 |
 | B4 AID portability | Decided. Successor statement open | §3.1, §3.2, §4.4, §5.2 |
-| B5 Registry as trust root | Decided. Transparency log open with C3 | §3.2, §3.3, §4.3, §5.3 |
+| B5 Registry as trust root | Decided. Transparency log of key bindings open | §3.2, §3.3, §4.3, §5.3 |
 | C1 What a record proves | Implemented. Receipt required: decided on 2026-12-21 | §7.3 to §7.6 |
-| C2 Counterparty evidence | Partly implemented | §7.5, §7.8 |
-| C3 Omission and forking | Open | §7.7, §7.8 |
-| C4 IETF audit architecture | Open | §7.8 |
-| C5 Privacy of records | Open | §7.8, §8 |
-| C6 Retention | Open | §7.8 |
+| C2 Counterparty evidence | Partly implemented | §7.5, §7.9 |
+| C3 Omission and forking | Decided. Witnesses open | §3.3, §5.1, §5.3, §7.5 to §7.9, §8, §10 |
+| C4 IETF audit architecture | Open | §7.9 |
+| C5 Privacy of records | Open | §7.9, §8 |
+| C6 Retention | Open | §7.9 |
 | D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
 | D3 Interop notes | Done, not spec text | [`AAP-interop-positioning.md`](AAP-interop-positioning.md), rewritten 2026-12-16 |
 
@@ -784,6 +867,7 @@ Added:
 | v0.3-draft | 2026-12-24 | A4: the manifest stays for the standalone binding; the A2A binding uses a signed Agent Card with an AAP extension entry (§4.4). Registry record and resolver steps for a card (§5.1, §5.2). Optional signed `capability` in the A2A block (§6.3), and records without it (§7.4). §4.4 points to the open A2A issues and proposals on card signing. |
 | v0.3-draft | 2026-12-30 | B4: the AID label is the registry's host name and `iss` is `https://<label>`, and a resolver refuses an untrusted label before any request (§3.1, §3.2). A card or manifest from elsewhere is usable when its digest matches (§4.4, §5.2). B5: registry key rotation by `kid`, agent key rotation by a statement the old key signs on publish, with a key history and a revocation endpoint, revocation through certificates of at most 24 hours, and `aap.record_hash` against rollback (§3.2, §3.3, §4.3, §5.3). |
 | v0.3-draft | 2026-12-30 | B1: owner ids that are never reassigned, and an optional checked `aap.owner_domain` (§3.2, §3.4, §8). B2: no identity issued elsewhere is accepted as the subject (§3.2). B3: one core scope, `agent.invoke`, checked first after authentication; `agent.publish` removed; delegation chains deferred (§3.5, §8, §10). |
+| v0.3-draft | 2026-12-30 | C3: optional anchoring. An agent keeps a Merkle log of its event hashes and registers signed heads, which the registry dates; inclusion proofs show an event existed by then, and an event someone holds but the agent left out shows as left out (§7.8). Anchoring bounds backdating under a retired key and keeps records anchored before `until` valid after a revocation (§3.3). The initiator checks the receipt's timestamp (§7.5). Witnesses open. |
 
 ---
 
