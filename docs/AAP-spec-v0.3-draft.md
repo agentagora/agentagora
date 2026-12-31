@@ -248,7 +248,7 @@ A manifest is a JSON document. YAML is an authoring convenience and never appear
       }
     }
   ],
-  "privacy": { "data_retention_days": 7, "pii_handling": "redact", "region_restriction": [] },
+  "privacy": { "data_retention_days": 7, "record_retention_days": 365, "pii_handling": "redact", "region_restriction": [] },
   "metadata": { "tags": ["code-review"] }
 }
 ```
@@ -260,6 +260,8 @@ A manifest MUST contain `manifest_version`, `aid`, `endpoints.rpc` and at least 
 `manifest_version` is the version of the manifest schema, not of the manifest's content. This draft keeps `manifest_version: 1`.
 
 `endpoints.log` is OPTIONAL: the https URL where an agent that anchors serves inclusion proofs (§7.8).
+
+`privacy.data_retention_days` is OPTIONAL: how long the agent keeps the inputs and results of calls. `privacy.record_retention_days` is OPTIONAL: how long it keeps its events (§7.2). Both are non-negative integers. They are informative: statements of the agent's policy that nobody else can check, and no verifier outcome depends on them. A manifest without them states no policy, and a reader MUST NOT assume a default.
 
 **Decided (A1).** `pricing` and `accepts` are no longer required. They are defined by the settlement extension, and a manifest without them describes a capability with no payment terms. `sla` stays optional and informative.
 
@@ -300,7 +302,7 @@ An agent reached over the A2A binding is described by its A2A Agent Card ([A2A v
         "output_schema": { "type": "object", "required": ["comments"] }
       }
     },
-    "privacy": { "data_retention_days": 7, "pii_handling": "redact" }
+    "privacy": { "data_retention_days": 7, "record_retention_days": 365, "pii_handling": "redact" }
   }
 }
 ```
@@ -521,7 +523,21 @@ An event format MUST NOT assume two signers per conversation. A later revision m
 
 Each agent keeps its own chain per conversation. `previous_event_hash` is `null` in the first event and the event hash of the preceding event in every later one. An agent MUST write the events of one conversation one at a time, so that two requests arriving together each get a record and the chain stays linked.
 
-A chain shows that the stored events were not edited or reordered and that none is missing from the middle. It does not show that the chain is complete at its end, or that the agent keeps only one chain (§7.7).
+A chain shows that the stored events were not edited or reordered, and that none is missing from the middle without a placeholder that says so (Retention below). It does not show that the chain is complete at its end, or that the agent keeps only one chain (§7.7).
+
+**Retention.** This draft sets no protocol-wide retention period for events. An agent SHOULD keep its events for at least the `record_retention_days` it declares (§4.2), counted from each event's `timestamp`. An agent that anchors MUST serve inclusion proofs for at least 30 days (§7.8). A party that wants to prove a record later keeps its own copy: the receipt, the request or salt (§7.3) and the inclusion proof. It does not rely on the other party's retention.
+
+Payload and records are kept apart. Events hold digests and no payload (§7.6), so an agent can delete an input or a result, for example at the end of `data_retention_days` or on a request to erase personal data, and keep the event. The event then still shows what was called and when, and its digests can no longer be checked by anyone who does not hold the payload.
+
+When an agent deletes an event, at the end of its retention or earlier where the law requires it, it MUST keep in the event's place a placeholder:
+
+```json
+{ "removed": true, "conversation_id": "conv_0001", "event_hash": "sha256:06d9...3bae" }
+```
+
+The next event's `previous_event_hash` still links to `event_hash`. A verifier of the chain reports a placeholder as a removed event at that position, and a link to an event that is neither stored nor replaced by a placeholder as a broken chain. A placeholder shows a removal and does not prevent one: an agent can replace any event of its own with a placeholder, and the chain then shows that it did. A receipt the counterparty holds is not affected. An agent that removes the last event of a chain without a placeholder makes the chain look as if it ended earlier, which a chain never rules out (§7.7).
+
+**Decided (C6).** No protocol-wide retention floor, informative retention fields, 30 days of inclusion proofs for an agent that anchors, payloads deletable while events stay, and a placeholder for a deleted event. A holder keeps its own evidence rather than relying on the other party's retention.
 
 ### 7.3 Digests
 
@@ -597,7 +613,7 @@ Given both chains, the initiator's `aap.acknowledged` and the responder's `aap.i
 - **Which runtime did the work.** The event is signed by the key in the identity certificate.
 - **That a refusal without a receipt answers the request that was sent.** Someone on the path can send the responder a damaged copy of a request and pass the signed refusal back. A refusal with a receipt cannot be substituted this way.
 - **That a conversation has one initiator.** Two callers who choose the same `conversation_id` write into the same responder chain. Each record still names its own request.
-- **That a record stays verifiable.** A third party takes the signer's key from a current certificate (§7.6), and an anchor from the registry (§7.8). Once the registry stops issuing certificates for the AID, the record can no longer be checked. A signer that revokes its key disowns every receipt it did not anchor before the key's `until` (§3.3). An agent that anchors has up to 24 hours to do this, and then shows the receipt as left out. A receipt is durable only once its holder has the inclusion proof.
+- **That a record stays verifiable.** A third party takes the signer's key from a current certificate (§7.6), and an anchor from the registry (§7.8). Once the registry stops issuing certificates for the AID, the record can no longer be checked. A signer that revokes its key disowns every receipt it did not anchor before the key's `until` (§3.3). An agent that anchors has up to 24 hours to do this, and then shows the receipt as left out. A receipt is durable only once its holder has the inclusion proof, and the agent serves proofs for only 30 days unless it keeps the event longer.
 - **Anything a registry could falsify** (§5.3).
 
 ### 7.8 Anchoring
@@ -625,7 +641,7 @@ The agent signs the JCS bytes of the head with its key, a detached signature. `t
 
 **Reset.** An agent that has lost its log starts a new one by registering a head with `"reset": true` in the body and an empty `consistency`. The registry accepts it on the owner's authentication, under the same checks otherwise, and serves it marked as a reset. Earlier heads are kept, and events they cover stay anchored. Events the lost log held and no earlier head covers show as left out.
 
-**Inclusion proofs.** An agent that anchors serves, at the URL in `endpoints.log` (§4.2) or `params.log` (§4.4), `GET <log>/inclusion?event_hash=<sha256:...>&tree_size=<n>`, which returns `{ "leaf_index", "tree_size", "path" }`, the inclusion proof of RFC 9162 section 2.1.3 with each hash in the format of §1.3. An event hash appears in the log once. The agent MUST answer for every event in its log and every registered `tree_size` that covers it, for as long as it keeps the event (C6). It SHOULD answer anyone who names the event hash, and MAY rate-limit. An initiator SHOULD fetch the proof for a receipt once a head that covers it is registered, and keep it with the receipt, so that the receipt can be checked without the agent.
+**Inclusion proofs.** An agent that anchors serves, at the URL in `endpoints.log` (§4.2) or `params.log` (§4.4), `GET <log>/inclusion?event_hash=<sha256:...>&tree_size=<n>`, which returns `{ "leaf_index", "tree_size", "path" }`, the inclusion proof of RFC 9162 section 2.1.3 with each hash in the format of §1.3. An event hash appears in the log once. The agent MUST answer for every event in its log and every registered `tree_size` that covers it, for 30 days after the event's `timestamp` or for as long as it keeps the event (§7.2), whichever is longer. To do so it keeps the log's leaf hashes for that time. A proof for a deleted event can still be served from them. It SHOULD answer anyone who names the event hash, and MAY rate-limit. An initiator SHOULD fetch the proof for a receipt once a head that covers it is registered, and keep it with the receipt, so that the receipt can be checked without the agent.
 
 **Obligations.** From its first registered head on, an agent that anchors MUST:
 
@@ -669,7 +685,6 @@ What anchoring does not show:
 - **Witnesses (C3).** A way for verifiers to check that a registry serves the same heads and the same key history to all of them (§5.3, §7.8).
 - **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
 - **Selective disclosure (C5).** Committing to parts of an input or result separately, so that a party can disclose one part and keep the rest (§7.6).
-- **C6.** Retention. v0.2 required 90 days. This draft sets no floor until C6 is decided.
 - **A3.** Records for MCP tool calls.
 - **A5.** A mode where one party produces verifiable records and the other does not implement AAP.
 - Streamed and long-running results: one receipt per artifact, chained, then a completion receipt.
@@ -800,7 +815,8 @@ Not carried over from v0.2.1, apart from settlement:
 - YAML as a wire format, the SSE `endpoints.events` channel, `PATCH /v1/agents/{aid}`.
 - `aap.progress.reported`, `aap.feedback.recorded` and `aap.handshake.accepted`.
 - "Every state transition MUST produce a signed audit event". Replaced by the per-request rule in §7.4.
-- The 90-day retention floor (C6) and the Sybil-resistance requirement on a named operator (§3.4).
+- The 90-day retention floor. Replaced by an informative `record_retention_days` and 30 days of proofs for an agent that anchors (§4.2, §7.2, §7.8).
+- The Sybil-resistance requirement on a named operator (§3.4).
 - Strict semver before v1.0 (§9).
 - The single conformance list, the "Strict" level and the badge levels (§10).
 - The registration and deprecation policy of v0.2.1 §14.1 and the traceability rule of §13.2. The traceability matrix still describes v0.1 and is rebuilt when this draft replaces the published spec.
@@ -814,6 +830,7 @@ Added:
 - A statement of what a verifier trusts a registry for (§5.3) and of what a record does not prove (§7.7).
 - Agent key rotation by a signed rotation statement on publish, `POST /v1/agents/{aid}/revocations`, and the certificate claims `aap.pubkey_from` and `aap.previous_keys` (§3.3).
 - Optional anchoring: an agent's Merkle log of event hashes, heads registered and served at `/v1/agents/{aid}/heads`, inclusion proofs at `endpoints.log`, and a log reset (§3.3, §5.1, §7.8).
+- `privacy.record_retention_days`, and a placeholder that marks a deleted event in its chain (§4.2, §7.2).
 
 ---
 
@@ -840,6 +857,7 @@ Added:
 | Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
 | Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
 | `result_hash` over `{ salt, result }` (§7.3) | `hashResult` hashes the bare result. The SDK's nonce is 12 random bytes in base64url, as required. The responder does not check its format and keeps nonces in clear in its store. Neither side keeps the request or its nonce, so neither can prove a digest later |
+| Retention fields have no default, a deleted event leaves a placeholder (§4.2, §7.2) | The manifest schema defaults `data_retention_days` to 7 and drops `record_retention_days` from the parsed manifest, though the signed bytes keep it. Nothing deletes events or writes placeholders |
 | Anchoring, the receipt timestamp check (§7.5, §7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads. The initiator does not check the receipt's `timestamp` |
 
 ---
@@ -863,7 +881,7 @@ Added:
 | C3 Omission and forking | Decided. Witnesses open | §3.3, §5.1, §5.3, §7.5 to §7.9, §8, §10 |
 | C4 IETF audit architecture | Open | §7.9 |
 | C5 Privacy of records | Decided. Selective disclosure open | §6.1, §7.3, §7.6, §7.9, §8 |
-| C6 Retention | Open | §7.9 |
+| C6 Retention | Decided | §4.2, §7.2, §7.8 |
 | D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
 | D3 Interop notes | Done, not spec text | [`AAP-interop-positioning.md`](AAP-interop-positioning.md), rewritten 2026-12-16 |
 
@@ -881,6 +899,7 @@ Added:
 | v0.3-draft | 2026-12-30 | B1: owner ids that are never reassigned, and an optional checked `aap.owner_domain` (§3.2, §3.4, §8). B2: no identity issued elsewhere is accepted as the subject (§3.2). B3: one core scope, `agent.invoke`, checked first after authentication; `agent.publish` removed; delegation chains deferred (§3.5, §8, §10). |
 | v0.3-draft | 2026-12-30 | C3: optional anchoring. An agent keeps a Merkle log of its event hashes and registers signed heads, which the registry dates; inclusion proofs show an event existed by then, and an event someone holds but the agent left out shows as left out (§7.8). Anchoring bounds backdating under a retired key and keeps records anchored before `until` valid after a revocation (§3.3). The initiator checks the receipt's timestamp (§7.5). Witnesses open. |
 | v0.3-draft | 2026-12-30 | C5: `result_hash` is salted with a value derived from the request's nonce, and a nonce is base64url of 12 to 64 bytes from a secure generator (§6.1, §7.3). §7.6 states what a record holds in clear and how one event is disclosed without its chain. Selective disclosure of parts of a payload open. |
+| v0.3-draft | 2026-12-31 | C6: no protocol-wide retention floor. An agent declares `privacy.record_retention_days` (§4.2). It is informative. An agent that anchors serves proofs for at least 30 days (§7.8). Payloads can be deleted while events stay, and a deleted event leaves a placeholder with its hash in the chain (§7.2). |
 
 ---
 
