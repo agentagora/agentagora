@@ -414,7 +414,9 @@ A responder MUST check, in this order:
 
 The nonce is checked after the signature, so that an unauthenticated sender can neither fill the responder's nonce store nor use up a nonce the real initiator is about to send.
 
-Before the freshness check, a responder MUST refuse a request in a version it does not implement (§9), and one whose AAP fields do not have the format this document gives them, including an empty nonce or `conversation_id`.
+Before the freshness check, a responder MUST refuse a request in a version it does not implement (§9), and one whose AAP fields do not have the format this document gives them, including an empty `conversation_id` or a nonce that is not unpadded base64url decoding to 12 to 64 bytes.
+
+The initiator MUST draw at least 12 of those bytes from a cryptographically secure generator. The nonce is the secret in `request_hash` and the source of the salt in `result_hash` (§7.3), so a predictable nonce lets anyone who guesses a payload confirm it. A `conversation_id` SHOULD be random as well and carry no meaning, since it is in clear in every event. A responder's nonce store SHOULD hold a hash of each nonce rather than the nonce, which is enough to detect a replay, and SHOULD drop entries once they leave the window.
 
 A request that passes all of these checks is **authenticated**. Every authenticated request MUST end in exactly one signed record (§7.4). A request that fails any check MUST NOT produce a record, since otherwise anyone could write to a responder's log.
 
@@ -434,7 +436,7 @@ HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`.
     "version": "0.3",
     "conversation_id": "conv_0001",
     "timestamp": "2026-12-16T12:00:00.000Z",
-    "nonce": "nonce_0001",
+    "nonce": "q7Xb2LwP0sVd9KcA",
     "from": "aid:example:alice/orchestrator",
     "to": "aid:example:bob/echo",
     "signature": { "alg": "EdDSA", "key_id": "aid:example:alice/orchestrator#k1", "value": "..." }
@@ -525,7 +527,9 @@ A chain shows that the stored events were not edited or reordered and that none 
 
 **`request_hash`** is the SHA-256 of the bytes the request signature covers (§6.2, §6.3). In the standalone binding it commits to the capability, the input, both AIDs, the conversation, the timestamp, the nonce and the signing key label. The hash values in this document's examples are illustrative.
 
-**`result_hash`** is the SHA-256 of the JCS bytes of the result value: `result` in the standalone binding, the Message fields named in §6.3 in the A2A binding. It covers the value and not the message that carried it. An absent result is hashed as `null`.
+**`result_hash`** is the SHA-256 of the JCS bytes of `{ "salt": <salt>, "result": <the result value> }`. The salt is the SHA-256 of the UTF-8 bytes of `aap.result:` followed by the request's nonce, written as in §1.3. The result value is `result` in the standalone binding and the Message fields named in §6.3 in the A2A binding. It covers the value and not the message that carried it. An absent result is `null`.
+
+Neither the nonce nor the salt is in an event. A third party who guesses a short result, such as `true`, cannot confirm it without the salt, and equal results of different calls do not have equal digests. The nonce lives in the signed request. A party that wants to prove a digest later keeps, outside its chain, the request to prove `request_hash`, or the salt and the result to prove `result_hash`. It discloses the salt and not the nonce, since the nonce would let the recipient test guesses of the input against `request_hash`.
 
 ### 7.4 Event types
 
@@ -558,7 +562,7 @@ An initiator MUST accept a receipt only if all of these hold, and MUST otherwise
 2. `actor_aid` is the responder it called.
 3. `conversation_id` is the conversation of the request.
 4. `data.request_hash` equals the hash of the request it sent.
-5. For a success, `data.result_hash` equals the hash of the result it received. For a failure, `data.error_code` equals the code in the error response. A receipt that states no outcome is rejected.
+5. For a success, `data.result_hash` equals the hash of the result it received, computed as in §7.3 with its request's nonce. For a failure, `data.error_code` equals the code in the error response. A receipt that states no outcome is rejected.
 6. The event signature verifies under the responder's key.
 7. `timestamp` is no more than 5 minutes before and no more than 30 seconds after the moment the initiator received the response. A late receipt makes the response invalid, and the initiator archives the call as `unconfirmed` (§7.4).
 
@@ -572,7 +576,13 @@ Given a receipt and both parties' public keys, a third party can check the follo
 
 1. The signature, so the responder made the statement.
 2. Given the request, that its hash equals `request_hash`, and that the request's own signature is the initiator's.
-3. Given a result, that its hash equals `result_hash`.
+3. Given a result and its salt, that their hash equals `result_hash`.
+
+**What a record holds in clear.** An event holds its type, both AIDs, the `conversation_id`, the timestamp, the capability name, digests and, after a failure, the numeric `error_code` (§7.4). It holds no input, no result and no error message (the reference initiator still stores an error object, §14). A digest discloses nothing without the payload and its secret, the nonce or the salt (§7.3). The capability name and the error code are in clear, because a record that states what was called and how it failed is the point of a receipt. Anyone who reads a chain also learns which agents called which and with what capability, from `from` in started events and `responder` in the initiator's events; when, to the millisecond, which lets both parties' logs be matched by time; how many calls a conversation held, and that calls which share a `conversation_id` belong together; and from the error code, whether a call was refused for scope (-32002) or for its input (-32004).
+
+**Partial disclosure.** A party can hand over one event without the rest of its chain: a receipt is checked on its own (§7.5), and with an inclusion proof it is also checked against the log (§7.8). A third party that checks `request_hash` needs the whole signed request, input included, and one that checks `result_hash` needs the whole result and its salt. AAP defines no way to disclose part of an input or a result.
+
+**Decided (C5).** Records keep digests and no payload, as before, and the digests are salted from the initiator's nonce rather than by a new field. A responder cannot check that a nonce is random, only that it is long enough, so the salt is as good as the initiator's generator. Selective disclosure of parts of a payload stays open (§7.9).
 
 Given a registered head and an inclusion proof, a third party can also check that an event existed when the registry registered the head (§7.8).
 
@@ -658,7 +668,7 @@ What anchoring does not show:
 - **C2.** A message that delivers the initiator's acknowledgement to the responder.
 - **Witnesses (C3).** A way for verifiers to check that a registry serves the same heads and the same key history to all of them (§5.3, §7.8).
 - **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
-- **C5.** What a record holds in clear and how a third party verifies a record it may only partly read. The responder's records hold digests and no payload. The capability name and both AIDs are in clear, and the reference initiator stores the error object of a failed call in its own chain (§14).
+- **Selective disclosure (C5).** Committing to parts of an input or result separately, so that a party can disclose one part and keep the rest (§7.6).
 - **C6.** Retention. v0.2 required 90 days. This draft sets no floor until C6 is decided.
 - **A3.** Records for MCP tool calls.
 - **A5.** A mode where one party produces verifiable records and the other does not implement AAP.
@@ -685,9 +695,9 @@ Review items: C1 (implemented, to be recorded on issue 28), C2 (partly implement
 
 **Sybil identities.** The protocol does not prevent one party from registering many agents (§3.4).
 
-**Personal data.** A capability that declares `privacy.pii_handling: refuse` MUST reject input in which the responder detects personal data, and one that declares `redact` MUST redact before logging or processing. The records defined here hold digests and not payloads, but a digest of a small or guessable input can be confirmed by anyone who guesses it (C5).
+**Personal data.** A capability that declares `privacy.pii_handling: refuse` MUST reject input in which the responder detects personal data, and one that declares `redact` MUST redact before logging or processing. The records defined here hold digests and not payloads, salted so that a guessed payload cannot be confirmed without the nonce or the salt (§7.3, §7.6). Those are held by both parties, by anything on the transport path that sees the request, such as an A2A server's task store, and by anyone a party discloses them to.
 
-**Anchoring.** Registered heads tell anyone how many events an agent has written and when. An inclusion proof discloses leaf and subtree hashes of the log and nothing of any event's content, and anyone who has an event hash can confirm that it is in the log. An agent that does not want its volume of work public does not anchor (§7.8, C5).
+**Anchoring.** Registered heads tell anyone how many events an agent has written and when. An inclusion proof discloses leaf and subtree hashes of the log and nothing of any event's content, and anyone who has an event hash can confirm that it is in the log. An agent that does not want its volume of work public does not anchor (§7.8).
 
 **Owner domain.** The registry and the verifier fetch a document from a host the publisher chose, and a domain proves only who can serve a path on it (§3.4).
 
@@ -778,6 +788,7 @@ Breaking:
 - A responder checks the addressee, then freshness, signature and nonce in that order, keeps nonces for the whole freshness window, and writes no record for a request that fails (§6.1).
 - Signed envelopes and events contain no non-integer number (§6.2, §7.1).
 - An initiator rejects a receipt whose `timestamp` is outside the window of §7.5.
+- `result_hash` is salted with a value derived from the request's nonce, and a nonce is base64url of 12 to 64 bytes, at least 12 of them random (§6.1, §7.3).
 - A signature under a revoked key is accepted when the event was anchored before the key's `until` (§3.3).
 
 Not carried over from v0.2.1, apart from settlement:
@@ -828,6 +839,7 @@ Added:
 | Event hash covers `alg`, `key_id`, `value` of the signature only (§7.1) | True in the SDK. The registry's event verification keeps extra members of `signature` |
 | Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
 | Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
+| `result_hash` over `{ salt, result }` (§7.3) | `hashResult` hashes the bare result. The SDK's nonce is 12 random bytes in base64url, as required. The responder does not check its format and keeps nonces in clear in its store. Neither side keeps the request or its nonce, so neither can prove a digest later |
 | Anchoring, the receipt timestamp check (§7.5, §7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads. The initiator does not check the receipt's `timestamp` |
 
 ---
@@ -850,7 +862,7 @@ Added:
 | C2 Counterparty evidence | Partly implemented | §7.5, §7.9 |
 | C3 Omission and forking | Decided. Witnesses open | §3.3, §5.1, §5.3, §7.5 to §7.9, §8, §10 |
 | C4 IETF audit architecture | Open | §7.9 |
-| C5 Privacy of records | Open | §7.9, §8 |
+| C5 Privacy of records | Decided. Selective disclosure open | §6.1, §7.3, §7.6, §7.9, §8 |
 | C6 Retention | Open | §7.9 |
 | D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
 | D3 Interop notes | Done, not spec text | [`AAP-interop-positioning.md`](AAP-interop-positioning.md), rewritten 2026-12-16 |
@@ -868,6 +880,7 @@ Added:
 | v0.3-draft | 2026-12-30 | B4: the AID label is the registry's host name and `iss` is `https://<label>`, and a resolver refuses an untrusted label before any request (§3.1, §3.2). A card or manifest from elsewhere is usable when its digest matches (§4.4, §5.2). B5: registry key rotation by `kid`, agent key rotation by a statement the old key signs on publish, with a key history and a revocation endpoint, revocation through certificates of at most 24 hours, and `aap.record_hash` against rollback (§3.2, §3.3, §4.3, §5.3). |
 | v0.3-draft | 2026-12-30 | B1: owner ids that are never reassigned, and an optional checked `aap.owner_domain` (§3.2, §3.4, §8). B2: no identity issued elsewhere is accepted as the subject (§3.2). B3: one core scope, `agent.invoke`, checked first after authentication; `agent.publish` removed; delegation chains deferred (§3.5, §8, §10). |
 | v0.3-draft | 2026-12-30 | C3: optional anchoring. An agent keeps a Merkle log of its event hashes and registers signed heads, which the registry dates; inclusion proofs show an event existed by then, and an event someone holds but the agent left out shows as left out (§7.8). Anchoring bounds backdating under a retired key and keeps records anchored before `until` valid after a revocation (§3.3). The initiator checks the receipt's timestamp (§7.5). Witnesses open. |
+| v0.3-draft | 2026-12-30 | C5: `result_hash` is salted with a value derived from the request's nonce, and a nonce is base64url of 12 to 64 bytes from a secure generator (§6.1, §7.3). §7.6 states what a record holds in clear and how one event is disclosed without its chain. Selective disclosure of parts of a payload open. |
 
 ---
 
