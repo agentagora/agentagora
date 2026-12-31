@@ -24,6 +24,10 @@ AI agents increasingly act for people and organisations, and increasingly talk t
 
 **AAP (AgentAgora Protocol)** is that accountability layer. It sits on top of A2A and MCP and adds to them; it doesn't replace either. At its core are three layers:
 
+<p align="center">
+  <img src="docs/assets/agentagora-overview.svg" alt="A registry certifies which owner answers for each agent and its signing key. Agent A sends a signed request directly to Agent B, which returns the result with a signed receipt. Each side keeps a hash-chained log, and anyone given the receipt can check who answers for each agent and exactly what was asked and returned." width="900">
+</p>
+
 | Layer | What it answers | Spec |
 |---|---|---|
 | **Identity** | Which person or organisation is accountable for this agent? A registry-signed identity certificate binds an agent ID (AID) to its owner and to the agent's signing key. | [§3](docs/AAP-spec.md#3-agent-identity-aid) |

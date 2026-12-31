@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">What AgentAgora adds to a call between two agents</title>
+  <desc id="desc">A registry certifies which owner answers for each agent and which key it signs with. Agent A sends a signed request directly to Agent B, which returns the result with a signed receipt. Each side keeps a hash-chained log, and anyone given the receipt can check who answers for each agent and exactly what was asked and returned.</desc>
+  <defs>
+    <marker id="arrow-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#059669"/></marker>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6366f1"/></marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.10"/></filter>
+    <g id="person"><circle cx="0" cy="-7" r="7"/><path d="M-12,12 a12,11 0 0 1 24,0 z"/></g>
+    <g id="bot"><rect x="-13" y="-10" width="26" height="20" rx="6"/><circle cx="-5" cy="0" r="2.6" fill="#ffffff"/><circle cx="5" cy="0" r="2.6" fill="#ffffff"/><rect x="-1.5" y="-17" width="3" height="7"/><circle cx="0" cy="-18" r="3"/></g>
+  </defs>
+
+  <rect x="1" y="1" width="998" height="638" rx="22" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+
+  <text x="40" y="52" font-size="24" font-weight="700" fill="#0f172a">What AgentAgora adds to a call between two agents</text>
+  <text x="40" y="80" font-size="15" fill="#475569">Who answers for each agent, and a signed record of what happened that anyone can check.</text>
+
+  <!-- Registry -->
+  <g filter="url(#shadow)">
+    <rect x="365" y="108" width="270" height="92" rx="14" fill="#eef2ff" stroke="#6366f1" stroke-width="2"/>
+  </g>
+  <rect x="385" y="128" width="34" height="42" rx="5" fill="#6366f1"/>
+  <path d="M392,141 h20 M392,149 h20 M392,157 h13" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="433" y="142" font-size="17" font-weight="700" fill="#312e81">Registry</text>
+  <text x="433" y="162" font-size="13" fill="#4338ca">self-hosted, any operator</text>
+  <text x="433" y="180" font-size="12" fill="#6366f1">signs identity certificates</text>
+
+  <!-- Owners -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="110" width="210" height="62" rx="14" fill="#fff7ed" stroke="#fb923c" stroke-width="2"/>
+    <rect x="750" y="110" width="210" height="62" rx="14" fill="#fff7ed" stroke="#fb923c" stroke-width="2"/>
+  </g>
+  <use href="#person" x="74" y="143" fill="#ea580c"/>
+  <text x="98" y="137" font-size="16" font-weight="700" fill="#7c2d12">Alice</text>
+  <text x="98" y="156" font-size="12" fill="#9a3412">owner of Agent A</text>
+  <use href="#person" x="784" y="143" fill="#ea580c"/>
+  <text x="808" y="137" font-size="16" font-weight="700" fill="#7c2d12">Bob</text>
+  <text x="808" y="156" font-size="12" fill="#9a3412">owner of Agent B</text>
+
+  <!-- owner to agent -->
+  <path d="M145,172 V226" stroke="#fb923c" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"/>
+  <path d="M855,172 V226" stroke="#fb923c" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"/>
+  <text x="154" y="203" font-size="11.5" fill="#9a3412">answers for</text>
+  <text x="864" y="203" font-size="11.5" fill="#9a3412">answers for</text>
+
+  <!-- Agents -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="228" width="210" height="112" rx="16" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.2"/>
+    <rect x="750" y="228" width="210" height="112" rx="16" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.2"/>
+  </g>
+  <use href="#bot" x="78" y="268" fill="#7c3aed"/>
+  <text x="102" y="266" font-size="17" font-weight="700" fill="#4c1d95">Agent A</text>
+  <text x="102" y="285" font-size="12.5" fill="#6d28d9">initiator</text>
+  <text x="145" y="320" font-size="10.5" fill="#7c3aed" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">aid:example:alice/orchestrator</text>
+  <use href="#bot" x="788" y="268" fill="#7c3aed"/>
+  <text x="812" y="266" font-size="17" font-weight="700" fill="#4c1d95">Agent B</text>
+  <text x="812" y="285" font-size="12.5" fill="#6d28d9">responder</text>
+  <text x="855" y="320" font-size="10.5" fill="#7c3aed" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">aid:example:bob/echo</text>
+
+  <!-- 1 certificates -->
+  <path d="M380,200 C320,232 290,240 254,248" fill="none" stroke="#6366f1" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow-indigo)"/>
+  <path d="M620,200 C680,232 710,240 746,248" fill="none" stroke="#6366f1" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow-indigo)"/>
+  <circle cx="416" cy="222" r="11" fill="#6366f1"/>
+  <text x="416" y="226.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <text x="433" y="220" font-size="12.5" fill="#4338ca">certificate: this agent ID,</text>
+  <text x="433" y="236" font-size="12.5" fill="#4338ca">this owner, this signing key</text>
+
+  <!-- 2 request -->
+  <path d="M256,272 H744" stroke="#7c3aed" stroke-width="3" marker-end="url(#arrow-violet)"/>
+  <rect x="352" y="252" width="296" height="22" rx="11" fill="#ffffff"/>
+  <circle cx="368" cy="263" r="11" fill="#7c3aed"/>
+  <text x="368" y="267.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <text x="386" y="268" font-size="13.5" font-weight="600" fill="#5b21b6">request, signed by Agent A's key</text>
+
+  <!-- 3 receipt -->
+  <path d="M744,312 H256" stroke="#059669" stroke-width="3" marker-end="url(#arrow-green)"/>
+  <rect x="330" y="300" width="340" height="24" rx="12" fill="#ffffff"/>
+  <circle cx="346" cy="312" r="11" fill="#059669"/>
+  <text x="346" y="316.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <text x="364" y="317" font-size="13.5" font-weight="600" fill="#047857">result + receipt, signed by Agent B's key</text>
+  <text x="500" y="348" font-size="12" font-style="italic" fill="#64748b" text-anchor="middle">direct, agent to agent: the registry is not in the data path</text>
+
+  <!-- 4 logs -->
+  <g stroke="#a78bfa" stroke-width="2" fill="#ffffff">
+    <rect x="52" y="386" width="52" height="34" rx="6"/>
+    <rect x="119" y="386" width="52" height="34" rx="6"/>
+    <rect x="186" y="386" width="52" height="34" rx="6"/>
+    <rect x="762" y="386" width="52" height="34" rx="6"/>
+    <rect x="829" y="386" width="52" height="34" rx="6"/>
+    <rect x="896" y="386" width="52" height="34" rx="6"/>
+  </g>
+  <g stroke="#a78bfa" stroke-width="2.4" fill="none" stroke-linecap="round">
+    <path d="M104,403 h15 M171,403 h15 M814,403 h15 M881,403 h15"/>
+  </g>
+  <g font-size="10.5" fill="#6d28d9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <text x="78" y="407">#a1f</text><text x="145" y="407">#7c2</text><text x="212" y="407">#e09</text>
+    <text x="788" y="407">#4b8</text><text x="855" y="407">#d3e</text><text x="922" y="407">#91c</text>
+  </g>
+  <path d="M145,340 V382" stroke="#c4b5fd" stroke-width="2" marker-end="url(#arrow-slate)"/>
+  <path d="M855,340 V382" stroke="#c4b5fd" stroke-width="2" marker-end="url(#arrow-slate)"/>
+  <circle cx="58" cy="448" r="11" fill="#8b5cf6"/>
+  <text x="58" y="452.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <text x="76" y="446" font-size="12.5" fill="#5b21b6">own log, each record</text>
+  <text x="76" y="462" font-size="12.5" fill="#5b21b6">chained to the one before</text>
+  <circle cx="768" cy="448" r="11" fill="#8b5cf6"/>
+  <text x="768" y="452.5" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <text x="786" y="446" font-size="12.5" fill="#5b21b6">own log, each record</text>
+  <text x="786" y="462" font-size="12.5" fill="#5b21b6">chained to the one before</text>
+
+  <!-- 5 verifier -->
+  <path d="M500,356 V400" stroke="#059669" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow-green)"/>
+  <text x="510" y="384" font-size="12" fill="#047857">hand over the receipt</text>
+  <g filter="url(#shadow)">
+    <rect x="320" y="404" width="360" height="132" rx="16" fill="#ecfdf5" stroke="#10b981" stroke-width="2.2"/>
+  </g>
+  <circle cx="346" cy="430" r="12" fill="#059669"/>
+  <text x="346" y="434.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+  <text x="366" y="436" font-size="16.5" font-weight="700" fill="#064e3b">Anyone can check, later</text>
+  <text x="560" y="436" font-size="11.5" fill="#047857">with the registry's keys</text>
+  <g font-size="13.5" fill="#065f46">
+    <text x="346" y="464"><tspan fill="#059669" font-weight="700">✓</tspan>  who answers for each agent</text>
+    <text x="346" y="486"><tspan fill="#059669" font-weight="700">✓</tspan>  that Agent B signed this outcome</text>
+    <text x="346" y="508"><tspan fill="#059669" font-weight="700">✓</tspan>  the exact request and result, by digest</text>
+    <text x="346" y="530"><tspan fill="#059669" font-weight="700">✓</tspan>  without trusting either side's storage</text>
+  </g>
+
+  <!-- footer -->
+  <rect x="40" y="566" width="920" height="46" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="500" y="587" font-size="12.5" fill="#475569" text-anchor="middle">AAP sits on top of the transport. Today it is carried over JSON-RPC on HTTPS; an A2A binding is drafted for v0.3.</text>
+  <text x="500" y="604" font-size="12.5" fill="#475569" text-anchor="middle">MCP stays the agent-to-tool layer. Settlement and payments are an optional extension, not part of the core.</text>
+</svg>
