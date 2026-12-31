@@ -177,7 +177,7 @@ The current key is bound from `aap.pubkey_from`. A registry MUST keep every entr
 
 An event's `timestamp` is chosen by its signer. Whoever holds a retired key that is not marked revoked can sign events dated inside that key's interval. Revocation also lets a signer disown its own records by reporting its key compromised (§7.7). Anchoring bounds both for an agent that anchors (§7.8): an event anchored before the key's `until` was signed while the key was bound, and stays accepted if the key is revoked later. An agent that anchors registers a final head before it rotates (§7.8 rule 3). For an agent that does not anchor, neither is bounded.
 
-**Decided (B5).** Registry key rotation through the key set (§3.2), agent key rotation with a key history, revocation through short-lived certificates, and a record digest in the certificate (§4.3). A transparency log of key bindings stays open (§5.3, §7.9).
+**Decided (B5).** Registry key rotation through the key set (§3.2), agent key rotation with a key history, revocation through short-lived certificates, and a record digest in the certificate (§4.3). A transparency log of key bindings stays open (§5.3, §7.10).
 
 ### 3.4 Owner
 
@@ -307,7 +307,7 @@ An agent reached over the A2A binding is described by its A2A Agent Card ([A2A v
 }
 ```
 
-- `required` is `true` when the agent refuses A2A messages that carry no AAP block (§6.3), and `false` when it also serves them. A message without the block leaves no AAP record.
+- `required` is `true` when the agent refuses A2A messages that carry no AAP block (§6.3), and `false` when it also serves them. A message without the block leaves no AAP record, except a single-party record the responder chooses to write (§7.9).
 - `params.aid` is REQUIRED. It is the AID the card speaks for, and MUST equal the AID that was resolved.
 - `params.skills` is OPTIONAL. Each key MUST be the `id` of an entry in the card's `skills`. Its `input_schema` and `output_schema` are JSON Schema documents, which an A2A skill cannot state. In this binding they are informative: how they apply to the parts of an A2A message is not defined yet, so the input and output rules of §8 apply to the standalone binding only. Skill ids are free strings in A2A, and the lookup rule of §8 applies to `params.skills` keys.
 - `params.privacy` is OPTIONAL and has the meaning it has in a manifest (§8).
@@ -391,9 +391,9 @@ A verifier that accepts a registry's certificates trusts that registry to:
 
 Since the certificate expires within 24 hours and names its record by digest, nobody else on the path can serve an older record, or keep a revoked binding in use, beyond the certificate's lifetime. The registry itself can. Nothing in this draft lets a verifier detect a registry that breaks these rules. The manifest signature and the receipts are checked against a key the registry vouches for.
 
-**Decided (B5).** The registry stays a trusted party for these points, and this section says so. A transparency log of key bindings, which would let a verifier detect a registry that breaks them, stays open (§7.9).
+**Decided (B5).** The registry stays a trusted party for these points, and this section says so. A transparency log of key bindings, which would let a verifier detect a registry that breaks them, stays open (§7.10).
 
-**Decided (C3).** The registry is also the timestamp for anchoring (§7.8), so the last point is trusted in the same way. Witnesses that would let verifiers compare the heads they were served are open (§7.9).
+**Decided (C3).** The registry is also the timestamp for anchoring (§7.8), so the last point is trusted in the same way. Witnesses that would let verifiers compare the heads they were served are open (§7.10).
 
 ---
 
@@ -401,7 +401,7 @@ Since the certificate expires within 24 hours and names its record by digest, no
 
 A request is one call from an initiator to a capability of a responder. AAP defines what the initiator signs and how the responder authenticates it. There are two bindings: a standalone JSON-RPC envelope (§6.2) and an A2A extension (§6.3). The record format in §7 is the same for both. The A2A binding does not yet define everything the standalone binding does (§6.3).
 
-**Decided (A1, A2).** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange, and a second request by which the initiator delivers its acknowledgement (§7.5). Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.9).
+**Decided (A1, A2).** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange, and a second request by which the initiator delivers its acknowledgement (§7.5). Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.10).
 
 ### 6.1 Authenticating a request
 
@@ -612,11 +612,11 @@ Given a receipt and both parties' public keys, a third party can check the follo
 2. Given the request, that its hash equals `request_hash`, and that the request's own signature is the initiator's.
 3. Given a result and its salt, that their hash equals `result_hash`.
 
-**What a record holds in clear.** An event holds its type, both AIDs, the `conversation_id`, the timestamp, the capability name, digests and, after a failure, the numeric `error_code` (§7.4). It holds no input, no result and no error message (the reference initiator still stores an error object, §14). A digest discloses nothing without the payload and its secret, the nonce or the salt (§7.3). The capability name and the error code are in clear, because a record that states what was called and how it failed is the point of a receipt. Anyone who reads a chain also learns which agents called which and with what capability, from `from` in started events and `responder` in the initiator's events; when, to the millisecond, which lets both parties' logs be matched by time; how many calls a conversation held, and that calls which share a `conversation_id` belong together; and from the error code, whether a call was refused for scope (-32002) or for its input (-32004).
+**What a record holds in clear.** An event holds its type, both AIDs, the `conversation_id`, the timestamp, the capability name, digests and, after a failure, the numeric `error_code` (§7.4). It holds no input, no result and no error message (the reference initiator still stores an error object, §14). A digest discloses nothing without the payload and its secret, the nonce or the salt (§7.3). The capability name and the error code are in clear, because a record that states what was called and how it failed is the point of a receipt. Anyone who reads a chain also learns which agents called which and with what capability, from `from` in started events and `responder` in the initiator's events; when, to the millisecond, which lets both parties' logs be matched by time; how many calls a conversation held, and that calls which share a `conversation_id` belong together; and from the error code, whether a call was refused for scope (-32002) or for its input (-32004). Single-party records hold a called origin and path, an HTTP status, or a caller's account identifier (§7.9).
 
 **Partial disclosure.** A party can hand over one event without the rest of its chain: a receipt is checked on its own (§7.5), and with an inclusion proof it is also checked against the log (§7.8). A third party that checks `request_hash` needs the whole signed request, input included, and one that checks `result_hash` needs the whole result and its salt. AAP defines no way to disclose part of an input or a result.
 
-**Decided (C5).** Records keep digests and no payload, as before, and the digests are salted from the initiator's nonce rather than by a new field. A responder cannot check that a nonce is random, only that it is long enough, so the salt is as good as the initiator's generator. Selective disclosure of parts of a payload stays open (§7.9).
+**Decided (C5).** Records keep digests and no payload, as before, and the digests are salted from the initiator's nonce rather than by a new field. A responder cannot check that a nonce is random, only that it is long enough, so the salt is as good as the initiator's generator. Selective disclosure of parts of a payload stays open (§7.10).
 
 Given an acknowledgement and the receipt it names, a third party can check that the initiator signed it, under the key bound at its `timestamp`, that `receipt_hash` is the event hash of the receipt, and that its `request_hash` and `result_hash` equal the receipt's. The initiator then stated that it received the result with that digest. The responder's `aap.acknowledgement.received`, if given, shows the responder received the acknowledgement.
 
@@ -697,18 +697,56 @@ What anchoring does not show:
 - **Anything without the registry.** `registered_at` is the registry's statement, served on request like the key history, and not signed. A verifier checks an anchor against the registry, and anchors are gone once the registry stops serving the AID's heads.
 - **When an event was made**, beyond the two bounds: not earlier than the receipt check allows (§7.5), not later than `registered_at`.
 
-**Decided (C3).** Anchoring is optional for an agent and required of a registry (§10). An agent's log is a Merkle tree it keeps itself, and the registry dates its heads. AAP defines no separate log operator. Witnesses that would let verifiers compare the heads and key history they were served stay open (§7.9).
+**Decided (C3).** Anchoring is optional for an agent and required of a registry (§10). An agent's log is a Merkle tree it keeps itself, and the registry dates its heads. AAP defines no separate log operator. Witnesses that would let verifiers compare the heads and key history they were served stay open (§7.10).
 
-### 7.9 Open items for records
+### 7.9 Single-party records
+
+AAP records so far need both parties to implement AAP. When only one does, that party MAY still record the call. Single-party records have their own event types, so a verifier never mistakes one for a record of §7.4: an `aap.inbound.recorded` or `aap.outbound.recorded` event never passes check 1 of §7.5. They are events in the sense of §7.1 and §7.2: signed, chained per conversation, and anchored like any other (§7.8).
+
+**Salts.** The recording party draws a secret of at least 16 random bytes for each call and keeps it outside its chain. The request salt is the SHA-256 of the UTF-8 bytes of `aap.request:` followed by the secret in base64url, and the result salt the same with `aap.result:`. Both are written as in §1.3. Either can be disclosed without the other, so a result can be proved without letting anyone test guesses of the request (§7.3).
+
+**Outbound.** An AAP agent that calls a service that does not implement AAP MAY write one `aap.outbound.recorded` event per call, with `data`:
+
+| Member | Description |
+|---|---|
+| `target` | The scheme, host, port if not the default, and path of the URL it first requested. No user information, query or fragment, which can hold credentials or personal data |
+| `request_hash` | SHA-256 of the JCS bytes of `{ "salt": <request salt>, "url": <the full URL requested>, "bytes": <the request body, base64url> }` |
+| `response_hash` | SHA-256 of the JCS bytes of `{ "salt": <result salt>, "bytes": <the response body, base64url> }`, or absent when no response came |
+| `status` | The HTTP status code, or absent when no response came |
+
+Bodies are taken after any content coding is removed. The `conversation_id` is that of the AAP call the agent was serving when it made the outbound call, or a fresh random one.
+
+**Inbound.** An AAP agent that serves A2A messages without an AAP block (card `required: false`, §4.4) MAY write one `aap.inbound.recorded` event per message that is answered with a Message, with `data`:
+
+| Member | Description |
+|---|---|
+| `caller` | `{ "scheme", "subject" }`: the name of the card's security scheme that authenticated the caller, and a stable account identifier under it, such as the OAuth 2.0 or OIDC `sub`, or the SHA-256 fingerprint of a client certificate. For a scheme whose credential is itself the identity, such as an API key, the subject is an account identifier the responder assigned. The subject MUST NOT be credential material |
+| `capability` | As in §6.3, when the message names a skill the responder ran |
+| `request_hash` | SHA-256 of the JCS bytes of `{ "salt": <request salt>, "message": { "messageId", "role", "parts" } }` of the received Message |
+| `result_hash` | The same with the result salt over the response Message, as in §6.3, or absent when the call failed |
+| `error_code` | As in §7.4, when the call failed |
+
+The `conversation_id` is a fresh random one per A2A `contextId`, or per message when there is none. A responder writes an inbound record only for a message whose caller the A2A transport authenticated, at most one per `caller` and `messageId`, and SHOULD rate-limit them per `caller` (§8). A message that carries an AAP block that fails §6.1 is refused, never served as a plain A2A message with an inbound record. Task, artifact and streamed responses are not covered yet (§6.3).
+
+The responder returns, in the response's `metadata` under the AAP extension URI, `{ "record": <event>, "request_salt", "result_salt" }`, and does not list the extension as activated. A repeat of a message it already recorded gets the same record and salts back. A caller that does not implement AAP can keep them and hand them to a third party later, who checks them with any AAP verifier. Anything on the transport path sees the salts, as it sees the payloads.
+
+**What a single-party record shows.**
+
+- An outbound record is the initiator's own statement of what it sent and received. Nothing in it is signed by the service called, so it proves only that the initiator said so, and, when anchored, by when.
+- An inbound record is the responder's signed statement of what it received and returned. `caller` is the responder's claim about whom its transport authenticated, and nothing the caller signed backs it. The responder chooses which messages to record and could record a message nobody sent, so a missing inbound record proves nothing. An inbound record the caller received in a response counts as held by another party for anchoring (§7.8).
+- A verifier reports a single-party record as such, and never as a receipt of §7.5, which binds both parties' keys.
+
+**Decided (A5).** One party alone may record a call, outbound to any HTTP service or inbound over A2A, with event types of its own and digests salted by the recording party. Proving what the other side said, for example with a TLS transcript proof, is outside this draft.
+
+### 7.10 Open items for records
 
 - **Acknowledgement in the A2A binding (C2).** How `aap.acknowledge` is carried over A2A.
 - **Witnesses (C3).** A way for verifiers to check that a registry serves the same heads and the same key history to all of them (§5.3, §7.8).
 - **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
 - **Selective disclosure (C5).** Committing to parts of an input or result separately, so that a party can disclose one part and keep the rest (§7.6).
 - **A3.** Records for MCP tool calls.
-- **A5.** A mode where one party produces verifiable records and the other does not implement AAP.
 - Streamed and long-running results: one receipt per artifact, chained, then a completion receipt.
-- Results that are not JSON, which need a digest rule over raw bytes.
+- Results that are not JSON, which need a digest rule over raw bytes. §7.9 has one for single-party records only.
 
 Review items: C1 (implemented, to be recorded on issue 28), C2 (decided for the standalone binding).
 
@@ -724,7 +762,7 @@ Review items: C1 (implemented, to be recorded on issue 28), C2 (decided for the 
 
 **Untrusted input.** In the standalone binding a responder MUST validate input before execution (§6.2). In the A2A binding no validation rule is defined yet (§4.4). Capability names, and skill ids in the A2A binding, are looked up as data: a name that matches an inherited property of the implementation language's map type MUST be treated as unknown.
 
-**Log growth.** Only authenticated requests write to a responder's log (§6.1). Scope refusals are authenticated and recorded, so the same limits apply to them (§3.5). A responder SHOULD rate-limit per AID and per owner and answer with -32008.
+**Log growth.** Only authenticated requests write to a responder's log (§6.1), and inbound single-party records only messages the A2A transport authenticated, which may be cheap to obtain (§7.9). Scope refusals are authenticated and recorded, so the same limits apply to them (§3.5). A responder SHOULD rate-limit per AID and per owner and answer with -32008.
 
 **Keys.** §3.3.
 
@@ -733,6 +771,8 @@ Review items: C1 (implemented, to be recorded on issue 28), C2 (decided for the 
 **Personal data.** A capability that declares `privacy.pii_handling: refuse` MUST reject input in which the responder detects personal data, and one that declares `redact` MUST redact before logging or processing. The records defined here hold digests and not payloads, salted so that a guessed payload cannot be confirmed without the nonce or the salt (§7.3, §7.6). Those are held by both parties, by anything on the transport path that sees the request, such as an A2A server's task store, and by anyone a party discloses them to.
 
 **Anchoring.** Registered heads tell anyone how many events an agent has written and when. An inclusion proof discloses leaf and subtree hashes of the log and nothing of any event's content, and anyone who has an event hash can confirm that it is in the log. An agent that does not want its volume of work public does not anchor (§7.8).
+
+**Single-party records.** An outbound record holds the called origin and path in clear, and an inbound record the caller's account identifier under a transport scheme (§7.9). Under anchoring, inbound records add to the volume of work an agent shows publicly.
 
 **Owner domain.** The registry and the verifier fetch a document from a host the publisher chose, and a domain proves only who can serve a path on it (§3.4).
 
@@ -785,7 +825,7 @@ Maintained in this document. A new entry is added by a change to it.
 
 - **Methods:** `aap.invoke`, `aap.acknowledge`.
 - **Error codes:** §6.2. The range -32099 to -32000 is reserved for AAP.
-- **Event types:** §7.4.
+- **Event types:** §7.4, §7.9.
 - **Scopes:** §3.5.
 - **Certificate claims:** §3.2, and the members of `aap.previous_keys` in §3.3.
 - **Signed statement types:** `aap.key.rotation` (§3.3), `aap.log.head` (§7.8).
@@ -844,6 +884,7 @@ Not carried over from v0.2.1, apart from settlement:
 Added:
 
 - `request_hash`, `result_hash`, `receipt_hash`, and the event type `aap.invocation.failed` (§7).
+- Single-party records, `aap.outbound.recorded` and `aap.inbound.recorded`, for a call where only one party implements AAP (§7.9).
 - The method `aap.acknowledge` and the event type `aap.acknowledgement.received`, by which the initiator gives the responder its acknowledgement (§6.2, §7.4, §7.5). It is not the acknowledgement message of v0.2, which was a step in the removed state machine.
 - `signed_manifest` and `manifest_signature` in a registry record (§5.1).
 - Error code -32009 (§6.2).
@@ -880,6 +921,7 @@ Added:
 | `result_hash` over `{ salt, result }` (§7.3) | `hashResult` hashes the bare result. The SDK's nonce is 12 random bytes in base64url, as required. The responder does not check its format and keeps nonces in clear in its store. Neither side keeps the request or its nonce, so neither can prove a digest later |
 | Retention fields have no default, a deleted event leaves a placeholder (§4.2, §7.2) | The manifest schema defaults `data_retention_days` to 7 and drops `record_retention_days` from the parsed manifest, though the signed bytes keep it. Nothing deletes events or writes placeholders |
 | `aap.acknowledge` (§7.5) | Not implemented. The client writes `aap.acknowledged` in its own chain and sends it nowhere. The agent refuses the method as unknown |
+| Single-party records (§7.9) | Not implemented |
 | Anchoring, the receipt timestamp check (§7.5, §7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads. The initiator does not check the receipt's `timestamp` |
 
 ---
@@ -890,19 +932,19 @@ Added:
 |---|---|---|
 | A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). All four are implemented. Settlement, AP2 carriage and the `pricing` and `accepts` manifest fields live in `@agentagora/settlement` |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
-| A3 MCP binding | Open | §7.9 |
+| A3 MCP binding | Open | §7.10 |
 | A4 Manifest or Agent Card | Decided | §4.2, §4.4, §5.1, §5.2, §6.3, §13 |
-| A5 Single-party records | Open | §7.9 |
+| A5 Single-party records | Decided | §4.4, §7.9, §8, §11, §13 |
 | B1 Owner evidence | Decided. Third-party attestation open | §3.2, §3.4, §8 |
 | B2 Existing identities | Decided: none accepted in v0.3 | §3.2 |
 | B3 Delegation | Decided. Delegation chain open | §3.5, §7.4, §8, §10 |
 | B4 AID portability | Decided. Successor statement open | §3.1, §3.2, §4.4, §5.2 |
 | B5 Registry as trust root | Decided. Transparency log of key bindings open | §3.2, §3.3, §4.3, §5.3 |
 | C1 What a record proves | Implemented. Receipt required: decided on 2026-12-21 | §7.3 to §7.6 |
-| C2 Counterparty evidence | Decided for the standalone binding. A2A carriage open | §1.1, §3.5, §6, §6.2, §6.3, §7.4 to §7.9, §10, §11, §13 |
-| C3 Omission and forking | Decided. Witnesses open | §3.3, §5.1, §5.3, §7.5 to §7.9, §8, §10 |
-| C4 IETF audit architecture | Open | §7.9 |
-| C5 Privacy of records | Decided. Selective disclosure open | §6.1, §7.3, §7.6, §7.9, §8 |
+| C2 Counterparty evidence | Decided for the standalone binding. A2A carriage open | §1.1, §3.5, §6, §6.2, §6.3, §7.4 to §7.8, §7.10, §10, §11, §13 |
+| C3 Omission and forking | Decided. Witnesses open | §3.3, §5.1, §5.3, §7.5 to §7.8, §7.10, §8, §10 |
+| C4 IETF audit architecture | Open | §7.10 |
+| C5 Privacy of records | Decided. Selective disclosure open | §6.1, §7.3, §7.6, §7.10, §8 |
 | C6 Retention | Decided | §4.2, §7.2, §7.8 |
 | D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
 | D3 Interop notes | Done, not spec text | [`AAP-interop-positioning.md`](AAP-interop-positioning.md), rewritten 2026-12-16 |
@@ -923,6 +965,7 @@ Added:
 | v0.3-draft | 2026-12-30 | C5: `result_hash` is salted with a value derived from the request's nonce, and a nonce is base64url of 12 to 64 bytes from a secure generator (§6.1, §7.3). §7.6 states what a record holds in clear and how one event is disclosed without its chain. Selective disclosure of parts of a payload open. |
 | v0.3-draft | 2026-12-31 | C6: no protocol-wide retention floor. An agent declares `privacy.record_retention_days` (§4.2). It is informative. An agent that anchors serves proofs for at least 30 days (§7.8). Payloads can be deleted while events stay, and a deleted event leaves a placeholder with its hash in the chain (§7.2). |
 | v0.3-draft | 2026-12-31 | C2: the initiator may send its `aap.acknowledged` event to the responder with `aap.acknowledge`. The responder checks it against its receipt, records `aap.acknowledgement.received` and keeps the acknowledgement (§6.2, §7.4, §7.5). A2A carriage open. |
+| v0.3-draft | 2026-12-31 | A5: single-party records. An AAP agent may record an outbound call to a service without AAP, and an inbound A2A message without an AAP block from a transport-authenticated caller, with their own event types and salted digests (§7.9). Open items move to §7.10. |
 
 ---
 
