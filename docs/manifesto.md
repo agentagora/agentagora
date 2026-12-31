@@ -85,9 +85,9 @@ Equally important.
 
 We are at the beginning. Honesty about timing matters.
 
-**Today.** The AAP v0.2.1 specification is published in the repository. A TypeScript protocol library and SDK, a 40-scenario conformance suite in three tiers, and a reference registry built for Cloudflare live alongside it. An early Python skeleton exists but is frozen. No hosted instance is operated, and we know of no external users.
+**Today.** The AAP v0.2.1 specification is published in the repository. A TypeScript protocol library and SDK, a 40-scenario conformance suite in three tiers, and a reference registry built for Cloudflare live alongside it. An early Python skeleton exists but is frozen. A v0.3 working draft of the specification, narrowed to identity, discovery and audit, is in review. No hosted instance is operated, and we know of no external users.
 
-**Next.** The planned work is listed in the [README roadmap](../README.md#roadmap): a scope review that narrows the core to identity, discovery and audit (with settlement moved out into an optional extension), a standalone registry with no cloud-vendor dependency, a complete Python SDK, an extended conformance suite, an audit viewer for end users, and pilots with external teams leading to v1.0.
+**Next.** The planned work is listed in the [README roadmap](../README.md#roadmap): the scope review, now under way, that narrows the core to identity, discovery and audit (with settlement moved out into an optional extension), a standalone registry with no cloud-vendor dependency, a complete Python SDK, an extended conformance suite, an audit viewer for end users, and pilots with external teams leading to v1.0.
 
 ## 8. An invitation
 

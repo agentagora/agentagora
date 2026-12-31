@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft. Input to the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28), items C1 and C2. Not part of AAP v0.2.1 |
+| **Status** | Describes what the SDK implements. It was the input to the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28), items C1 and C2. The draft text is now §7 of the [v0.3 working draft](AAP-spec-v0.3-draft.md), which goes further (salted result digests, anchoring, retention). Not part of AAP v0.2.1 |
 | **Implemented** | The digests, the events, the receipt in the response and failure records, in `@agentagora/sdk`. Everything under "Not done yet" is open |
 | **Test vectors** | [`packages/sdk/tests/vectors/invocation-record.json`](../packages/sdk/tests/vectors/invocation-record.json) |
 
@@ -188,7 +188,9 @@ The spec text is in the [v0.3 draft](AAP-spec-v0.3-draft.md), §7.5.
 - **That the initiator received the result.** The responder gets nothing
   back. The initiator's acknowledgement stays in the initiator's own log.
 - **That nothing was left out.** Either party can drop a whole conversation
-  from its log. This is item C3.
+  from its log. The v0.3 draft adds optional anchoring for this (§7.8), which
+  shows a dropped event only when the other party holds it. The SDK does not
+  implement it.
 - **That the request was received**, when the responder never wrote a
   started event.
 - **Which runtime did the work.** The event is signed by the key in the

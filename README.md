@@ -7,11 +7,12 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml/badge.svg)](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml)
 [![AAP](https://img.shields.io/badge/AAP-v0.2.1-7c3aed)](docs/AAP-spec.md)
+[![AAP draft](https://img.shields.io/badge/AAP-v0.3--draft-a78bfa)](docs/AAP-spec-v0.3-draft.md)
 [![Status](https://img.shields.io/badge/status-pre--alpha-f59e0b)](#project-status)
 [![TypeScript](https://img.shields.io/badge/TypeScript-%E2%89%A55.9-3178c6)](packages/sdk/)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A524%20LTS-339933)](https://nodejs.org/)
 
-[**📖 Protocol Spec**](docs/AAP-spec.md) · [**🚀 Quickstart**](#quickstart) · [**🗺 Roadmap**](#roadmap) · [**🚩 Manifesto**](docs/manifesto.md) · [**💬 Discussions**](https://github.com/agentagora/agentagora/discussions)
+[**📖 Protocol Spec**](docs/AAP-spec.md) · [**📝 v0.3 Draft**](docs/AAP-spec-v0.3-draft.md) · [**🚀 Quickstart**](#quickstart) · [**🗺 Roadmap**](#roadmap) · [**🚩 Manifesto**](docs/manifesto.md) · [**💬 Discussions**](https://github.com/agentagora/agentagora/discussions)
 
 </div>
 
@@ -26,12 +27,12 @@ AI agents increasingly act for people and organisations, and increasingly talk t
 | Layer | What it answers | Spec |
 |---|---|---|
 | **Identity** | Which person or organisation is accountable for this agent? A registry-signed identity certificate binds an agent ID (AID) to its owner and to the agent's signing key. | [§3](docs/AAP-spec.md#3-agent-identity-aid) |
-| **Discovery** | How do I find an agent and what it says it can do? Signed capability manifests, resolvable from a self-hosted well-known endpoint or a registry. | [§4–§5](docs/AAP-spec.md#4-capability-manifest) |
-| **Audit** | What did the agent actually do? Every message is Ed25519-signed, and every audit event is hash-chained to its predecessor, so either party or a third party can verify the record without trusting where it is stored. | [§6](docs/AAP-spec.md#6-wire-protocol), [§8](docs/AAP-spec.md#8-audit-events) |
+| **Discovery** | How do I find an agent and what it says it can do? Signed capability manifests, resolvable from a registry. v0.2.1 also specifies a self-hosted pointer, which was never implemented and is dropped in v0.3. | [§4–§5](docs/AAP-spec.md#4-capability-manifest) |
+| **Audit** | What did the agent actually do? Every message is Ed25519-signed, every audit event is hash-chained to its predecessor, and the reference SDK returns with every authenticated call a receipt signed by the responder that names the exact request and result ([invocation records](docs/invocation-records.md)). Either party or a third party can verify the record without trusting where it is stored. | [§6](docs/AAP-spec.md#6-wire-protocol), [§8](docs/AAP-spec.md#8-audit-events) |
 
 Everything here is Apache-2.0 and can be self-hosted. Two parties can interoperate without any shared platform in the data path.
 
-> **Scope note.** The published v0.2 spec also defines settlement (escrow, payment channels, disputes), and §13 currently **requires** at least one settlement channel for conformance. The v0.3 draft moves settlement into an optional extension ([Roadmap](#roadmap), item 1), and the code already follows: settlement lives in its own package. The v0.2.1 spec stays the published one until v0.3 replaces it. See [Settlement and payments](#settlement-and-payments).
+> **Spec status.** v0.2.1 is the published spec. The [v0.3 working draft](docs/AAP-spec-v0.3-draft.md) narrows the core to identity, discovery and audit, and records decisions on most items of the [scope review](https://github.com/agentagora/agentagora/issues/28): settlement moves into an optional extension, and the draft defines an experimental A2A binding (a signed Agent Card plus an AAP extension), agent key rotation and revocation, and optional anchoring that shows a dropped record another party holds. Its §15 lists the items still open. The code follows the draft only in part (settlement is split out, and calls return receipts); the draft's §14 lists every gap. See also [Settlement and payments](#settlement-and-payments).
 
 ---
 
@@ -52,7 +53,7 @@ Everything here is Apache-2.0 and can be self-hosted. Two parties can interopera
 └─────────────────────────────────────────────────┘
 ```
 
-Calls flow **peer-to-peer** between agents. The registry sits on the control plane (identity, discovery, audit), never on the data path. A self-hosted agent can also serve its own manifest pointer from a well-known endpoint on its own domain ([§5.1](docs/AAP-spec.md#51-self-hosted-well-known-endpoint)).
+Calls flow **peer-to-peer** between agents. The registry sits on the control plane (identity, discovery, audit), never on the data path. In v0.2.1 a self-hosted agent can also serve its own manifest pointer from a well-known endpoint on its own domain ([§5.1](docs/AAP-spec.md#51-self-hosted-well-known-endpoint)). The v0.3 draft drops that pointer: an agent ID names its registry by host name, and a copy of the agent's record from anywhere is usable when its digest matches the registry's certificate.
 
 ---
 
@@ -60,7 +61,7 @@ Calls flow **peer-to-peer** between agents. The registry sits on the control pla
 
 AAP is the open contract every compatible agent speaks. It's deliberately narrow: it covers the questions that transport and tool protocols leave open.
 
-**Relationship to A2A and MCP**: the AAP message envelope uses the same transport conventions as A2A: JSON-RPC 2.0 over HTTPS, with Server-Sent Events for streaming. It adds an `aap` block carrying conversation ID, nonce, sender/recipient AIDs and an Ed25519 signature ([§6.2](docs/AAP-spec.md#62-message-envelope)). A full A2A binding (A2A methods and Agent Cards) is not implemented yet; checking scope against A2A 1.0 is [Roadmap](#roadmap) item 1. MCP stays the agent-to-tool interface, and an AAP agent may also expose MCP tools.
+**Relationship to A2A and MCP**: the AAP message envelope uses the same transport conventions as A2A: JSON-RPC 2.0 over HTTPS, with Server-Sent Events for streaming. It adds an `aap` block carrying conversation ID, nonce, sender/recipient AIDs and an Ed25519 signature ([§6.2](docs/AAP-spec.md#62-message-envelope)). The v0.3 draft adds an experimental A2A binding, in which AAP rides on an A2A call as an extension and the agent publishes a signed A2A Agent Card ([draft §4.4, §6.3](docs/AAP-spec-v0.3-draft.md#63-a2a-binding-experimental)). It is not implemented in the SDK yet. MCP stays the agent-to-tool interface, and an AAP agent may also expose MCP tools.
 
 **Cryptographic primitives** (web-standard, no proprietary schemes):
 - **Ed25519** signatures via [`@noble/ed25519`](https://github.com/paulmillr/noble-ed25519)
@@ -70,7 +71,7 @@ AAP is the open contract every compatible agent speaks. It's deliberately narrow
 
 **Conformance**: [`@agentagora/protocol-compliance`](packages/protocol-compliance/) contains **40 test scenarios in three tiers**: Tier 1 (public surface, 15), Tier 2 (authenticated reads, 12) and Tier 3 (publish and mutation, 13). It runs against any registry implementation's HTTP API via `AAP_BASE_URL`. Agent-side envelope rules are covered by the SDK's unit tests; see the [traceability matrix](docs/aap-traceability.md), which maps the v0.1 normative requirements to tests (36 of 39 automated).
 
-**Versioning**: AAP is pre-1.0 and follows the semver-style policy in [§12](docs/AAP-spec.md#12-versioning). The current revision is v0.2.1, an editorial patch of v0.2; v0.2 was a backward-compatible minor revision of v0.1. The spec is **not frozen**: more pre-1.0 revisions are planned (see [Roadmap](#roadmap)).
+**Versioning**: AAP is pre-1.0 and follows the semver-style policy in [§12](docs/AAP-spec.md#12-versioning). The current revision is v0.2.1, an editorial patch of v0.2; v0.2 was a backward-compatible minor revision of v0.1. The spec is **not frozen**: v0.3 is being drafted and will break compatibility with v0.2 ([draft §13](docs/AAP-spec-v0.3-draft.md#13-changes-from-v021)), and more pre-1.0 revisions are planned (see [Roadmap](#roadmap)).
 
 **Stewardship**: the protocol and the reference implementation share this monorepo, because while the spec is still changing, a single PR can update and validate both. The boundary is enforced mechanically by [`packages/protocol/tests/no-cloud-imports.test.ts`](packages/protocol/tests/no-cloud-imports.test.ts): the protocol package fails CI if it ever imports cloud, SDK, Hono, Wrangler or Stripe code. The conditions for splitting the repo are documented in [`docs/protocol-stewardship.md`](docs/protocol-stewardship.md).
 
@@ -143,7 +144,7 @@ Where the implementation stands today, and what is planned:
 
 | Area | Current state | Plan |
 |---|---|---|
-| **A2A** | Uses the same transport conventions (JSON-RPC 2.0, HTTPS, SSE). A2A methods and Agent Cards are not implemented, so an A2A client can't talk to an AAP agent without an adapter. | Signed Agent Card verification ([Roadmap](#roadmap) item 1); full interoperability is a [longer-term goal](#longer-term-goals) |
+| **A2A** | Uses the same transport conventions (JSON-RPC 2.0, HTTPS, SSE). A2A methods and Agent Cards are not implemented, so an A2A client can't talk to an AAP agent without an adapter. | The v0.3 draft defines the binding and the signed Agent Card; implementing them is part of [Roadmap](#roadmap) item 1. Full interoperability is a [longer-term goal](#longer-term-goals) |
 | **Identity** | EdDSA-signed JWT identity certificates, verified via JWKS. Owner sign-in uses GitHub OAuth 2.0. The registry is not an OpenID Connect provider. | A standard OIDC provider ([longer-term goal](#longer-term-goals)) |
 | **Conformance** | 40 scenarios in three tiers, covering the registry's HTTP API. Agent-to-agent message envelopes are not tested by the suite (only by the SDK's unit tests). Not yet run against a second implementation. | Envelope-level tests ([Roadmap](#roadmap) item 4) |
 | **Python** | Early skeleton in [`sdk/python/`](sdk/python/), frozen. | Complete SDK ([Roadmap](#roadmap) item 3) |
@@ -153,10 +154,11 @@ Where the implementation stands today, and what is planned:
 
 ## Roadmap
 
-Planned work on the protocol core. **Every item below is planned; none of it has been done yet.**
+Planned work on the protocol core. **Item 1 is in progress. The others have not started.**
 
 1. **Scope review** against A2A 1.0 and MCP 2026-07; specification **v0.3** limited to identity, discovery and audit, with settlement moved out into an optional extension.
    - *Scope note:* verifying A2A signed Agent Cards falls under this milestone.
+   - *Status:* the [v0.3 working draft](docs/AAP-spec-v0.3-draft.md) records decisions on most review items; its §15 says which remain open. The code follows it only in part (§14 lists the gaps), and v0.3 is not published.
 2. **Standalone registry** (Node.js, PostgreSQL, Docker) with no cloud-vendor dependency.
 3. **Complete the Python SDK**, building on the existing skeleton: signing, verification and audit-chain support, with examples for two agent frameworks.
 4. **Extended conformance suite** and a public test-report format.
@@ -206,6 +208,8 @@ No native token is involved, and none is planned.
 
 **Protocol**
 - 📄 [AAP Protocol Spec v0.2.1](docs/AAP-spec.md): the formal protocol contract
+- 📝 [AAP v0.3 working draft](docs/AAP-spec-v0.3-draft.md): the next revision, not in force. §15 shows which review items are decided, §14 where the code differs
+- 🧾 [Invocation records](docs/invocation-records.md): the request and result digests, receipts and failure records as implemented in the SDK
 - 🧪 [Traceability matrix](docs/aap-traceability.md): v0.1 normative requirements mapped to tests
 - 🌉 [Interop notes](docs/AAP-interop-positioning.md): how AAP maps onto AGNTCY/OASF (discovery), KYA (identity) and ERC-8004 (reputation)
 - 💳 [Settlement extension (draft)](docs/AAP-ext-settlement.md): escrow, channels and AP2 mandates, outside the core
@@ -236,7 +240,7 @@ No native token is involved, and none is planned.
 
 AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. The project has no revenue. Anyone can self-host the reference implementation.
 
-- **Spec**: AAP **v0.2.1** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)).
+- **Spec**: AAP **v0.2.1** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)). A v0.3 working draft ([`docs/AAP-spec-v0.3-draft.md`](docs/AAP-spec-v0.3-draft.md)) is in review and not yet in force.
 - **TypeScript**: the protocol library ([`packages/protocol`](packages/protocol/)), the SDK ([`packages/sdk`](packages/sdk/)) and the settlement extension ([`packages/settlement`](packages/settlement/)) live in this repository. They are **not published to npm**; build them from source. The SDK runs end to end over real HTTP and as a Cloudflare Worker.
 - **Conformance**: 40 scenarios in three tiers ([`packages/protocol-compliance`](packages/protocol-compliance/)).
 - **Reference registry**: Cloudflare Workers + D1, with identity issuance, Ed25519 manifest signing and audit-chain validation ([`apps/cloud/api`](apps/cloud/api/)).
