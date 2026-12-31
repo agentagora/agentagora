@@ -32,7 +32,7 @@ AAP does not replace a transport. It is carried on an existing one:
 ### 1.1 Goals
 
 - Two agents owned by different parties can complete a call with no shared platform in the data path.
-- After the call, the initiator holds a record signed by the responder that names the exact request and the exact result, and the responder holds the request signed by the initiator. A signed record that the initiator received the result is open (C2).
+- After the call, the initiator holds a record signed by the responder that names the exact request and the exact result, and the responder holds the request signed by the initiator. The initiator can also give the responder its signed acknowledgement that it received the result (§7.5).
 - A third party can verify a record given the record, the public keys and, when it wants to check content, the payloads.
 - The protocol can be implemented without depending on any particular registry operator.
 
@@ -209,7 +209,7 @@ A verifier MUST NOT treat two AIDs with different `aap.owner` values, or two reg
 agent.invoke    call other agents
 ```
 
-A responder MUST refuse an authenticated request (§6.1) whose initiator's certificate does not carry `agent.invoke`. This is the first check after authentication, before the capability is looked up or the input validated, so a caller without the scope learns nothing about capabilities. The responder records the refusal as `aap.invocation.failed` (§7.4) and, in the standalone binding, answers -32002. How the error is carried in the A2A binding is open with its other failure mappings (§6.3). A responder whose cached certificate lacks the scope MAY resolve the initiator again, at most once per AID per minute, since the scope may have been granted since. Extensions MAY define other scopes, as the settlement extension does for the `agent.settle:*` and `agent.spend:*` scopes of v0.2. A responder ignores scopes it does not know.
+A responder MUST refuse an authenticated `aap.invoke` request (§6.1) whose initiator's certificate does not carry `agent.invoke`. `aap.acknowledge` is not gated by the scope, since it only concerns a receipt already issued (§7.5). This is the first check after authentication, before the capability is looked up or the input validated, so a caller without the scope learns nothing about capabilities. The responder records the refusal as `aap.invocation.failed` (§7.4) and, in the standalone binding, answers -32002. How the error is carried in the A2A binding is open with its other failure mappings (§6.3). A responder whose cached certificate lacks the scope MAY resolve the initiator again, at most once per AID per minute, since the scope may have been granted since. Extensions MAY define other scopes, as the settlement extension does for the `agent.settle:*` and `agent.spend:*` scopes of v0.2. A responder ignores scopes it does not know.
 
 An owner withdraws a scope by having the registry stop issuing it. The change reaches a verifier when its certificate expires (§3.2). A caller without the scope still writes refusal records into the responder's log. To stop an agent altogether, the registry stops issuing certificates for it (§3.3).
 
@@ -401,7 +401,7 @@ Since the certificate expires within 24 hours and names its record by digest, no
 
 A request is one call from an initiator to a capability of a responder. AAP defines what the initiator signs and how the responder authenticates it. There are two bindings: a standalone JSON-RPC envelope (§6.2) and an A2A extension (§6.3). The record format in §7 is the same for both. The A2A binding does not yet define everything the standalone binding does (§6.3).
 
-**Decided (A1, A2).** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange. Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.9).
+**Decided (A1, A2).** v0.2 defined eight methods and a conversation state machine with handshake, progress, completion and acknowledgement as separate messages. Only `aap.invoke` was ever implemented, as a request and a response. This draft defines that one exchange, and a second request by which the initiator delivers its acknowledgement (§7.5). Long-running and streamed work is the transport's concern (D5), and how a streamed result is bound into a record is open (§7.9).
 
 ### 6.1 Authenticating a request
 
@@ -450,7 +450,7 @@ HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`.
 
 **Numbers.** A signed envelope MUST NOT contain a non-integer number. Senders write decimals as strings. A receiver MUST treat an envelope that contains one as unsigned. This keeps the signed bytes identical across languages whose number formatting differs.
 
-**Method.** `aap.invoke` is the only method. `params.capability` is a capability name from the responder's manifest and `params.input` is its input, an empty object when absent. A responder MUST validate the input against the capability's `input_schema` before running anything. An authenticated request with any other method is refused with -32004 and recorded as a failure.
+**Methods.** `aap.invoke` calls a capability. `aap.acknowledge` delivers an acknowledgement after a call (§7.5). For `aap.invoke`, `params.capability` is a capability name from the responder's manifest and `params.input` is its input, an empty object when absent. A responder MUST validate the input against the capability's `input_schema` before running anything. An authenticated request with any other method is refused with -32004 and recorded as a failure.
 
 **Response.** A JSON-RPC response with an `aap` member of the same shape, `from` and `to` swapped, signed the same way by the responder. It carries the receipt as `aap.receipt` (§7.5). An initiator MUST check that the response's `id`, `conversation_id`, `from` and `to` match the request, and MUST verify the response signature and the receipt, before it uses the result. Freshness and nonce rules apply to requests only. A response is bound to its request by these checks and by the receipt.
 
@@ -461,7 +461,7 @@ HTTPS POST, content type `application/json`, to the responder's `endpoints.rpc`.
 | -32001 | `aap.unauthorized` | The request failed a check in §6.1, other than the version check |
 | -32002 | `aap.scope_denied` | The caller lacks a required scope |
 | -32003 | `aap.manifest_mismatch` | Manifest or Agent Card signature invalid or out of date |
-| -32004 | `aap.input_invalid` | Unknown method or capability, or input failed schema validation |
+| -32004 | `aap.input_invalid` | Unknown method or capability, input failed schema validation, or an acknowledgement that fails §7.5 |
 | -32007 | `aap.sla_breach` | The responder cannot meet its stated SLA |
 | -32008 | `aap.rate_limited` | The caller is rate-limited |
 | -32009 | `aap.version_unsupported` | The responder does not implement the envelope's `version` |
@@ -491,6 +491,7 @@ Not checked or not defined yet:
 - Whether `capability` is required. It is optional so that a plain A2A message stays valid, and then its record names no capability.
 - Taking either party's key from an identity certificate. The script used fixed keys. The rule itself is the same as in the standalone binding (§3.2, §6.1, §7.5).
 - Task and artifact responses, streaming, gRPC, a second SDK.
+- Carrying `aap.acknowledge` (§7.5).
 
 Review items: A2 (decided), A4 (decided), D5 (decided).
 
@@ -556,9 +557,10 @@ Neither the nonce nor the salt is in an event. A third party who guesses a short
 | `aap.invocation.completed` | Responder | `capability`, `request_hash`, `result_hash` |
 | `aap.invocation.failed` | Responder | `capability`, `request_hash`, `error_code` |
 | `aap.acknowledged` | Initiator | `responder`, `request_hash`, `result_hash`, `receipt_hash` |
+| `aap.acknowledgement.received` | Responder | `from`, `request_hash`, `receipt_hash`, `acknowledgement_hash` |
 | `aap.conversation.archived` | Initiator | `status`. After a failure with a receipt also `request_hash`, `receipt_hash`. When no valid answer came back, `unconfirmed`: `true`, `request_hash`, `error_code` |
 
-A responder MUST write `aap.invocation.completed` or `aap.invocation.failed`, and never both, for every authenticated request. It writes `failed` when it refuses the request (unknown capability, invalid input, missing scope) or when the handler fails. A responder MUST check that a result can be sent before it records completion. If the result cannot be carried, the call failed.
+A responder MUST write exactly one of `aap.invocation.completed`, `aap.acknowledgement.received` (for `aap.acknowledge`, §7.5) or `aap.invocation.failed` for every authenticated request. It writes `failed` when it refuses the request (unknown capability, invalid input, missing scope) or when the handler fails. A responder MUST check that a result can be sent before it records completion. If the result cannot be carried, the call failed.
 
 `error_code` is the numeric code from the error response, in clear. The responder's failure record MUST NOT contain the error message or details, which can carry internal detail. `capability` is omitted from a failure record when the request did not name one as a string, and from every event of a request in the A2A binding that carries no `capability` (§6.3).
 
@@ -570,21 +572,37 @@ The initiator writes `aap.conversation.archived` as the last event of every call
 
 ### 7.5 Receipt
 
-The receipt is the responder's `aap.invocation.completed` or `aap.invocation.failed` event for the request. A responder MUST return it with the response to every authenticated request.
+The receipt is the responder's `aap.invocation.completed`, `aap.acknowledgement.received` or `aap.invocation.failed` event for the request. A responder MUST return it with the response to every authenticated request.
 
 An initiator MUST accept a receipt only if all of these hold, and MUST otherwise treat the whole response as invalid:
 
-1. `type` is `aap.invocation.completed` for a success response, `aap.invocation.failed` for an error response.
+1. `type` is `aap.invocation.completed` for a success response to `aap.invoke`, `aap.acknowledgement.received` for a success response to `aap.acknowledge`, and `aap.invocation.failed` for an error response.
 2. `actor_aid` is the responder it called.
 3. `conversation_id` is the conversation of the request.
 4. `data.request_hash` equals the hash of the request it sent.
-5. For a success, `data.result_hash` equals the hash of the result it received, computed as in §7.3 with its request's nonce. For a failure, `data.error_code` equals the code in the error response. A receipt that states no outcome is rejected.
+5. For a success of `aap.invoke`, `data.result_hash` equals the hash of the result it received, computed as in §7.3 with its request's nonce. For a success of `aap.acknowledge`, `data.acknowledgement_hash` equals the event hash of the acknowledgement it sent. For a failure, `data.error_code` equals the code in the error response. A receipt that states no outcome is rejected.
 6. The event signature verifies under the responder's key.
 7. `timestamp` is no more than 5 minutes before and no more than 30 seconds after the moment the initiator received the response. A late receipt makes the response invalid, and the initiator archives the call as `unconfirmed` (§7.4).
 
 The initiator then records `receipt_hash`: in `aap.acknowledged` after a success, in `aap.conversation.archived` after a failure.
 
 After this the initiator holds a statement signed by the responder that names the exact request and the exact outcome, contains no payload, and can be handed to a third party on its own.
+
+**Acknowledgement.** After a successful call the initiator MAY send its `aap.acknowledged` event (§7.4) to the responder, in a request with method `aap.acknowledge`, the same `conversation_id`, and `params`: `{ "acknowledgement": <the event> }`. The request is authenticated as any other (§6.1) and has a fresh timestamp and nonce of its own. It can be sent any time while the responder keeps the receipt (§7.2).
+
+A responder MUST accept `aap.acknowledge` in the standalone binding. It writes no `aap.invocation.started` for it. It MUST check that:
+
+1. The acknowledgement's `type` is `aap.acknowledged`, its `actor_aid` is the request's `from`, its `conversation_id` is the request's, and `data` holds exactly `responder`, `request_hash`, `result_hash` and `receipt_hash`, with `data.responder` naming itself.
+2. `data.receipt_hash` is the event hash of an `aap.invocation.completed` receipt it returned to that initiator in that conversation and still holds in full. A placeholder for a deleted event (§7.2) does not count.
+3. `data.request_hash` and `data.result_hash` equal that receipt's.
+4. The acknowledgement's `timestamp` is no earlier than the receipt's minus 30 seconds.
+5. Its signature verifies under the initiator's key that was bound at its `timestamp` (§3.3), since the initiator may have rotated its key since the call. Under a revoked key it is refused unless it is anchored before the key's `until` (§7.8).
+
+If all hold, it writes `aap.acknowledgement.received`, with `from` the initiator, `request_hash` the hash of the acknowledge request (§7.3), `receipt_hash` the receipt acknowledged, and `acknowledgement_hash` the event hash of the acknowledgement, and returns it as the receipt. It stores the acknowledgement next to it the first time, so that it can hand it to a third party. An acknowledgement it already holds, sent again after a lost response, is answered the same way and not stored again. A different acknowledgement of a receipt already acknowledged, or one that fails a check, is refused with -32004 and recorded as `aap.invocation.failed`, without `capability`.
+
+The initiator checks the response per this section, with `data.acknowledgement_hash` equal to the event hash of the acknowledgement it sent and `data.receipt_hash` equal to its `receipt_hash`. It keeps the `aap.acknowledgement.received` receipt outside its chain with its other evidence. Under anchoring it is what shows the responder left that event out (§7.8). The exchange is not a call in the sense of §7.4: the initiator writes no event for it, does not acknowledge its receipt, and when a check fails, only the delivery is unconfirmed. Only a successful call is acknowledged.
+
+What this adds: the responder then holds a statement signed by the initiator that it received the result with that digest. What it does not: an initiator that sends no acknowledgement leaves no evidence either way, so a missing acknowledgement proves nothing. The initiator alone decides whether to send it, and an agreement between the parties, such as a payment term in the settlement extension, may require it.
 
 ### 7.6 Verifying a record
 
@@ -600,13 +618,15 @@ Given a receipt and both parties' public keys, a third party can check the follo
 
 **Decided (C5).** Records keep digests and no payload, as before, and the digests are salted from the initiator's nonce rather than by a new field. A responder cannot check that a nonce is random, only that it is long enough, so the salt is as good as the initiator's generator. Selective disclosure of parts of a payload stays open (§7.9).
 
+Given an acknowledgement and the receipt it names, a third party can check that the initiator signed it, under the key bound at its `timestamp`, that `receipt_hash` is the event hash of the receipt, and that its `request_hash` and `result_hash` equal the receipt's. The initiator then stated that it received the result with that digest. The responder's `aap.acknowledgement.received`, if given, shows the responder received the acknowledgement.
+
 Given a registered head and an inclusion proof, a third party can also check that an event existed when the registry registered the head (§7.8).
 
 Given both chains, the initiator's `aap.acknowledged` and the responder's `aap.invocation.completed` carry the same digests or they do not. A mismatch shows the parties disagree without revealing either payload.
 
 ### 7.7 What a record does not prove
 
-- **That the initiator received the result.** The initiator's acknowledgement stays in its own chain. Delivering it to the responder is open (C2).
+- **That the initiator received the result**, unless it sent its acknowledgement (§7.5). Sending it is the initiator's choice, and a missing acknowledgement proves nothing.
 - **That nothing was left out.** An agent that does not anchor can drop a whole conversation or keep a second chain. One that anchors can still leave out an event nobody else holds. An event somebody else holds shows as left out (§7.8).
 - **That the request was received**, when the responder never wrote a started event.
 - **That a chain which stops is finished.** "Still running", "finished and withheld" and "crashed" look the same.
@@ -671,7 +691,7 @@ Left out is evidence against the agent only for an event a counterparty received
 
 What anchoring does not show:
 
-- **Events nobody else holds.** Only an event another party holds can be shown left out. A responder's started events and an initiator's own events are usually held by nobody else (C2).
+- **Events nobody else holds.** Only an event another party holds can be shown left out. A responder's started events and an initiator's own events are usually held by nobody else, except an acknowledgement the initiator sent (§7.5).
 - **A registry that equivocates.** A registry can serve different heads to different verifiers, or register heads that are not consistent. The registry is trusted for this (§5.3).
 - **Who wrote an anchored event.** Registering a head needs the owner's authentication as well as the key. A party holding both could anchor events of its own.
 - **Anything without the registry.** `registered_at` is the registry's statement, served on request like the key history, and not signed. A verifier checks an anchor against the registry, and anchors are gone once the registry stops serving the AID's heads.
@@ -681,7 +701,7 @@ What anchoring does not show:
 
 ### 7.9 Open items for records
 
-- **C2.** A message that delivers the initiator's acknowledgement to the responder.
+- **Acknowledgement in the A2A binding (C2).** How `aap.acknowledge` is carried over A2A.
 - **Witnesses (C3).** A way for verifiers to check that a registry serves the same heads and the same key history to all of them (§5.3, §7.8).
 - **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
 - **Selective disclosure (C5).** Committing to parts of an input or result separately, so that a party can disclose one part and keep the rest (§7.6).
@@ -690,7 +710,7 @@ What anchoring does not show:
 - Streamed and long-running results: one receipt per artifact, chained, then a completion receipt.
 - Results that are not JSON, which need a digest rule over raw bytes.
 
-Review items: C1 (implemented, to be recorded on issue 28), C2 (partly implemented).
+Review items: C1 (implemented, to be recorded on issue 28), C2 (decided for the standalone binding).
 
 ---
 
@@ -740,7 +760,7 @@ An **agent** is AAP v0.3 conformant if it:
 
 1. Authenticates requests per §6.1 and enforces `agent.invoke` per §3.5.
 2. Signs requests and, in the standalone binding, responses per §6.2.
-3. Writes the events of §7.4 and returns a receipt per §7.5.
+3. Writes the events of §7.4, returns a receipt per §7.5, and accepts `aap.acknowledge` per §7.5 in the standalone binding.
 4. Verifies receipts per §7.5 when it acts as initiator.
 5. Resolves and verifies other agents per §5.2.
 6. If it anchors, keeps the log and meets the obligations of §7.8.
@@ -763,7 +783,7 @@ Review items: D2 (decided).
 
 Maintained in this document. A new entry is added by a change to it.
 
-- **Methods:** `aap.invoke`.
+- **Methods:** `aap.invoke`, `aap.acknowledge`.
 - **Error codes:** §6.2. The range -32099 to -32000 is reserved for AAP.
 - **Event types:** §7.4.
 - **Scopes:** §3.5.
@@ -789,7 +809,7 @@ Review items: A1 (decided).
 Breaking:
 
 - Wire version `0.3`. A receiver rejects versions it does not implement (§9).
-- Methods other than `aap.invoke` are removed from the core. The conversation state machine of v0.2 §7 is removed (§6).
+- The v0.2 methods other than `aap.invoke` are removed from the core. The conversation state machine of v0.2 §7 is removed (§6).
 - Settlement, escrow, disputes and AP2 mandates leave the core (§12).
 - Certificate claim `aap.settlement` removed, `aap.manifest_url` optional, `aap.did_placeholder` removed (§3.2).
 - A responder returns a receipt with every response to an authenticated request, and an initiator rejects a response without a valid one (§7.5).
@@ -824,6 +844,7 @@ Not carried over from v0.2.1, apart from settlement:
 Added:
 
 - `request_hash`, `result_hash`, `receipt_hash`, and the event type `aap.invocation.failed` (§7).
+- The method `aap.acknowledge` and the event type `aap.acknowledgement.received`, by which the initiator gives the responder its acknowledgement (§6.2, §7.4, §7.5). It is not the acknowledgement message of v0.2, which was a step in the removed state machine.
 - `signed_manifest` and `manifest_signature` in a registry record (§5.1).
 - Error code -32009 (§6.2).
 - The A2A binding (§6.3), and the signed Agent Card as its discovery document, with `agent_card` in a registry record (§4.4, §5.1).
@@ -858,6 +879,7 @@ Added:
 | Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
 | `result_hash` over `{ salt, result }` (§7.3) | `hashResult` hashes the bare result. The SDK's nonce is 12 random bytes in base64url, as required. The responder does not check its format and keeps nonces in clear in its store. Neither side keeps the request or its nonce, so neither can prove a digest later |
 | Retention fields have no default, a deleted event leaves a placeholder (§4.2, §7.2) | The manifest schema defaults `data_retention_days` to 7 and drops `record_retention_days` from the parsed manifest, though the signed bytes keep it. Nothing deletes events or writes placeholders |
+| `aap.acknowledge` (§7.5) | Not implemented. The client writes `aap.acknowledged` in its own chain and sends it nowhere. The agent refuses the method as unknown |
 | Anchoring, the receipt timestamp check (§7.5, §7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads. The initiator does not check the receipt's `timestamp` |
 
 ---
@@ -877,7 +899,7 @@ Added:
 | B4 AID portability | Decided. Successor statement open | §3.1, §3.2, §4.4, §5.2 |
 | B5 Registry as trust root | Decided. Transparency log of key bindings open | §3.2, §3.3, §4.3, §5.3 |
 | C1 What a record proves | Implemented. Receipt required: decided on 2026-12-21 | §7.3 to §7.6 |
-| C2 Counterparty evidence | Partly implemented | §7.5, §7.9 |
+| C2 Counterparty evidence | Decided for the standalone binding. A2A carriage open | §1.1, §3.5, §6, §6.2, §6.3, §7.4 to §7.9, §10, §11, §13 |
 | C3 Omission and forking | Decided. Witnesses open | §3.3, §5.1, §5.3, §7.5 to §7.9, §8, §10 |
 | C4 IETF audit architecture | Open | §7.9 |
 | C5 Privacy of records | Decided. Selective disclosure open | §6.1, §7.3, §7.6, §7.9, §8 |
@@ -900,6 +922,7 @@ Added:
 | v0.3-draft | 2026-12-30 | C3: optional anchoring. An agent keeps a Merkle log of its event hashes and registers signed heads, which the registry dates; inclusion proofs show an event existed by then, and an event someone holds but the agent left out shows as left out (§7.8). Anchoring bounds backdating under a retired key and keeps records anchored before `until` valid after a revocation (§3.3). The initiator checks the receipt's timestamp (§7.5). Witnesses open. |
 | v0.3-draft | 2026-12-30 | C5: `result_hash` is salted with a value derived from the request's nonce, and a nonce is base64url of 12 to 64 bytes from a secure generator (§6.1, §7.3). §7.6 states what a record holds in clear and how one event is disclosed without its chain. Selective disclosure of parts of a payload open. |
 | v0.3-draft | 2026-12-31 | C6: no protocol-wide retention floor. An agent declares `privacy.record_retention_days` (§4.2). It is informative. An agent that anchors serves proofs for at least 30 days (§7.8). Payloads can be deleted while events stay, and a deleted event leaves a placeholder with its hash in the chain (§7.2). |
+| v0.3-draft | 2026-12-31 | C2: the initiator may send its `aap.acknowledged` event to the responder with `aap.acknowledge`. The responder checks it against its receipt, records `aap.acknowledgement.received` and keeps the acknowledgement (§6.2, §7.4, §7.5). A2A carriage open. |
 
 ---
 
