@@ -612,7 +612,7 @@ Given a receipt and both parties' public keys, a third party can check the follo
 2. Given the request, that its hash equals `request_hash`, and that the request's own signature is the initiator's.
 3. Given a result and its salt, that their hash equals `result_hash`.
 
-**What a record holds in clear.** An event holds its type, both AIDs, the `conversation_id`, the timestamp, the capability name, digests and, after a failure, the numeric `error_code` (§7.4). It holds no input, no result and no error message (the reference initiator still stores an error object, §14). A digest discloses nothing without the payload and its secret, the nonce or the salt (§7.3). The capability name and the error code are in clear, because a record that states what was called and how it failed is the point of a receipt. Anyone who reads a chain also learns which agents called which and with what capability, from `from` in started events and `responder` in the initiator's events; when, to the millisecond, which lets both parties' logs be matched by time; how many calls a conversation held, and that calls which share a `conversation_id` belong together; and from the error code, whether a call was refused for scope (-32002) or for its input (-32004). Single-party records hold a called origin and path, an HTTP status, or a caller's account identifier (§7.9).
+**What a record holds in clear.** An event holds its type, both AIDs, the `conversation_id`, the timestamp, the capability name, digests and, after a failure, the numeric `error_code` (§7.4). It holds no input, no result and no error message (the reference initiator still stores an error object, §14). A digest discloses nothing without the payload and its secret, the nonce or the salt (§7.3). The capability name and the error code are in clear, because a record that states what was called and how it failed is the point of a receipt. Anyone who reads a chain also learns which agents called which and with what capability, from `from` in started events and `responder` in the initiator's events; when, to the millisecond, which lets both parties' logs be matched by time; how many calls a conversation held, and that calls which share a `conversation_id` belong together; and from the error code, whether a call was refused for scope (-32002) or for its input (-32004). The `error_code` of a tool record is the MCP server's and means what that server meant. Single-party records hold a called origin and path, an HTTP status, a caller's account identifier, or a tool name and the MCP server it was called on (§7.9).
 
 **Partial disclosure.** A party can hand over one event without the rest of its chain: a receipt is checked on its own (§7.5), and with an inclusion proof it is also checked against the log (§7.8). A third party that checks `request_hash` needs the whole signed request, input included, and one that checks `result_hash` needs the whole result and its salt. AAP defines no way to disclose part of an input or a result.
 
@@ -701,7 +701,7 @@ What anchoring does not show:
 
 ### 7.9 Single-party records
 
-AAP records so far need both parties to implement AAP. When only one does, that party MAY still record the call. Single-party records have their own event types, so a verifier never mistakes one for a record of §7.4: an `aap.inbound.recorded` or `aap.outbound.recorded` event never passes check 1 of §7.5. They are events in the sense of §7.1 and §7.2: signed, chained per conversation, and anchored like any other (§7.8).
+AAP records so far need both parties to implement AAP. When only one does, that party MAY still record the call. Single-party records have their own event types, so a verifier never mistakes one for a record of §7.4: an `aap.inbound.recorded`, `aap.outbound.recorded`, `aap.tool.called` or `aap.tool.served` event never passes check 1 of §7.5. They are events in the sense of §7.1 and §7.2: signed, chained per conversation, and anchored like any other (§7.8).
 
 **Salts.** The recording party draws a secret of at least 16 random bytes for each call and keeps it outside its chain. The request salt is the SHA-256 of the UTF-8 bytes of `aap.request:` followed by the secret in base64url, and the result salt the same with `aap.result:`. Both are written as in §1.3. Either can be disclosed without the other, so a result can be proved without letting anyone test guesses of the request (§7.3).
 
@@ -730,13 +730,36 @@ The `conversation_id` is a fresh random one per A2A `contextId`, or per message 
 
 The responder returns, in the response's `metadata` under the AAP extension URI, `{ "record": <event>, "request_salt", "result_salt" }`, and does not list the extension as activated. A repeat of a message it already recorded gets the same record and salts back. A caller that does not implement AAP can keep them and hand them to a third party later, who checks them with any AAP verifier. Anything on the transport path sees the salts, as it sees the payloads.
 
+**Tool calls over MCP.** An AAP agent that calls a tool with MCP `tools/call` ([MCP](https://modelcontextprotocol.io) revision 2026-07-28) MAY write one `aap.tool.called` event per call, and an AAP agent that serves MCP tools MAY write one `aap.tool.served` event per call, whether or not the other side implements AAP.
+
+| Member | Description |
+|---|---|
+| `server` | `aap.tool.called` only. For the Streamable HTTP transport, the scheme, host and port if not the default of the MCP endpoint, and its path only when the path cannot hold a credential or personal data, as some hosted servers put a key in it. Otherwise, and for stdio, a name the client gave the server, which MUST NOT hold a credential, the command line, the environment or file paths |
+| `caller` | `aap.tool.served` only. As in an inbound record, where `scheme` names how the HTTP transport authenticated the client, such as `oauth2` for MCP authorization, and `subject` is the access token's `sub`. A server writes no served record for a token without `sub`. The subject MUST NOT be credential material |
+| `tool` | The tool's `name`, in clear |
+| `request_hash` | SHA-256 of the JCS bytes of `{ "salt": <request salt>, "name", "arguments" }` of the request. `arguments` is `{}` when the request has none |
+| `result_hash` | SHA-256 of the JCS bytes of `{ "salt": <result salt>, "result": { "content", "structuredContent", "isError" } }`, with the members the result carries, or absent when no result came |
+| `is_error` | `true` when the result has `isError` set to `true`, otherwise absent |
+| `error_code` | `aap.tool.called` only. The JSON-RPC error code the server answered with instead of a result. It is the MCP server's code and is not read against §6.2 |
+
+Salts are drawn as at the start of this section. The digested members are taken as the JSON-RPC message carried them, before an SDK fills in defaults: a member the message does not carry is left out. Numbers follow plain JCS, as in §6.3, so a value outside I-JSON ([RFC 7493](https://www.rfc-editor.org/rfc/rfc7493)) has no defined digest. `_meta` is outside both digests, so progress tokens, trace context and AAP's own metadata do not change them. An `input_required` result is not recorded as the result: the call is recorded once its complete result comes, over the `name` and `arguments` of the request that result answers, and the input exchanged in between is not covered. The `conversation_id` of `aap.tool.called` is that of the AAP call the agent was serving, or a fresh random one, and that of `aap.tool.served` is a fresh random one per call.
+
+A server writes `aap.tool.served` only over the Streamable HTTP transport, only for a client that transport authenticated, and only for a call answered with a complete result, `isError` or not. A request answered with a JSON-RPC error writes nothing. Each answered call writes its own record, a retry included. The server SHOULD rate-limit records per `caller` (§8), and over the limit serves the call without a record. It returns `{ "record": <event>, "request_salt", "result_salt" }` in the result's `_meta` under the AAP key, which has the form MCP requires (`<prefix>/<name>`) and, like the extension URI of §6.3, is not assigned yet. Anything on the transport path sees the salts, and an MCP host may log `_meta` or pass it to a model.
+
+A client accepts a returned record only if `actor_aid` is the agent it expects at that endpoint, learned other than from the record, `data.caller` names the client itself, the `timestamp` is within the window of §7.5, the signature verifies under the key bound to `actor_aid` (§7.6), and the digests match what it sent and received, with the salts. Otherwise it treats the record as absent.
+
+Two AAP agents that both speak MCP still produce only single-party records this way. For a call signed by both parties they use the standalone binding (§6.2). Carrying a signed AAP request and its receipt inside MCP `_meta` is open (§7.10).
+
 **What a single-party record shows.**
 
 - An outbound record is the initiator's own statement of what it sent and received. Nothing in it is signed by the service called, so it proves only that the initiator said so, and, when anchored, by when.
 - An inbound record is the responder's signed statement of what it received and returned. `caller` is the responder's claim about whom its transport authenticated, and nothing the caller signed backs it. The responder chooses which messages to record and could record a message nobody sent, so a missing inbound record proves nothing. An inbound record the caller received in a response counts as held by another party for anchoring (§7.8).
+- `aap.tool.called` shows what an outbound record shows, and `aap.tool.served` what an inbound record shows. A tool result is untrusted input to the client whether or not it is recorded (§8).
 - A verifier reports a single-party record as such, and never as a receipt of §7.5, which binds both parties' keys.
 
 **Decided (A5).** One party alone may record a call, outbound to any HTTP service or inbound over A2A, with event types of its own and digests salted by the recording party. Proving what the other side said, for example with a TLS transcript proof, is outside this draft.
+
+**Decided (A3).** MCP tool calls are in scope for records, on the client side, on the server side, or both, as single-party records of their own type. A call signed by both parties uses the standalone binding until an MCP carriage is defined.
 
 ### 7.10 Open items for records
 
@@ -744,7 +767,7 @@ The responder returns, in the response's `metadata` under the AAP extension URI,
 - **Witnesses (C3).** A way for verifiers to check that a registry serves the same heads and the same key history to all of them (§5.3, §7.8).
 - **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
 - **Selective disclosure (C5).** Committing to parts of an input or result separately, so that a party can disclose one part and keep the rest (§7.6).
-- **A3.** Records for MCP tool calls.
+- **MCP carriage (A3).** A signed AAP request and its receipt carried in MCP `_meta`, and coverage of the input exchanged when a tool returns `input_required` (§7.9).
 - Streamed and long-running results: one receipt per artifact, chained, then a completion receipt.
 - Results that are not JSON, which need a digest rule over raw bytes. §7.9 has one for single-party records only.
 
@@ -758,11 +781,11 @@ Review items: C1 (implemented, to be recorded on issue 28), C2 (decided for the 
 
 **Substitution.** A receipt binds the outcome to one request. A response whose receipt fails §7.5 is discarded whole.
 
-**Untrusted output.** An initiator SHOULD validate a result against the capability's `output_schema` and treat it as untrusted data. In the A2A binding the schemas are informative (§4.4), and the initiator still treats the result as untrusted.
+**Untrusted output.** An initiator SHOULD validate a result against the capability's `output_schema` and treat it as untrusted data. In the A2A binding the schemas are informative (§4.4), and the initiator still treats the result as untrusted. A client treats an MCP tool result as untrusted whether or not it carries a record: a record shows who returned it, not that it is safe to act on (§7.9).
 
 **Untrusted input.** In the standalone binding a responder MUST validate input before execution (§6.2). In the A2A binding no validation rule is defined yet (§4.4). Capability names, and skill ids in the A2A binding, are looked up as data: a name that matches an inherited property of the implementation language's map type MUST be treated as unknown.
 
-**Log growth.** Only authenticated requests write to a responder's log (§6.1), and inbound single-party records only messages the A2A transport authenticated, which may be cheap to obtain (§7.9). Scope refusals are authenticated and recorded, so the same limits apply to them (§3.5). A responder SHOULD rate-limit per AID and per owner and answer with -32008.
+**Log growth.** Only authenticated requests write to a responder's log (§6.1), and inbound single-party and `aap.tool.served` records only calls the transport authenticated, which may be cheap to obtain (§7.9). Scope refusals are authenticated and recorded, so the same limits apply to them (§3.5). A responder SHOULD rate-limit per AID and per owner and answer with -32008.
 
 **Keys.** §3.3.
 
@@ -772,7 +795,7 @@ Review items: C1 (implemented, to be recorded on issue 28), C2 (decided for the 
 
 **Anchoring.** Registered heads tell anyone how many events an agent has written and when. An inclusion proof discloses leaf and subtree hashes of the log and nothing of any event's content, and anyone who has an event hash can confirm that it is in the log. An agent that does not want its volume of work public does not anchor (§7.8).
 
-**Single-party records.** An outbound record holds the called origin and path in clear, and an inbound record the caller's account identifier under a transport scheme (§7.9). Under anchoring, inbound records add to the volume of work an agent shows publicly.
+**Single-party records.** An outbound record holds the called origin and path in clear, and an inbound record the caller's account identifier under a transport scheme. Tool records hold the tool name and the MCP server or the client's account identifier (§7.9). Under anchoring, inbound and served records add to the volume of work an agent shows publicly.
 
 **Owner domain.** The registry and the verifier fetch a document from a host the publisher chose, and a domain proves only who can serve a path on it (§3.4).
 
@@ -884,7 +907,7 @@ Not carried over from v0.2.1, apart from settlement:
 Added:
 
 - `request_hash`, `result_hash`, `receipt_hash`, and the event type `aap.invocation.failed` (§7).
-- Single-party records, `aap.outbound.recorded` and `aap.inbound.recorded`, for a call where only one party implements AAP (§7.9).
+- Single-party records, `aap.outbound.recorded` and `aap.inbound.recorded`, for a call where only one party implements AAP, and `aap.tool.called` and `aap.tool.served` for MCP tool calls (§7.9).
 - The method `aap.acknowledge` and the event type `aap.acknowledgement.received`, by which the initiator gives the responder its acknowledgement (§6.2, §7.4, §7.5). It is not the acknowledgement message of v0.2, which was a step in the removed state machine.
 - `signed_manifest` and `manifest_signature` in a registry record (§5.1).
 - Error code -32009 (§6.2).
@@ -921,7 +944,7 @@ Added:
 | `result_hash` over `{ salt, result }` (§7.3) | `hashResult` hashes the bare result. The SDK's nonce is 12 random bytes in base64url, as required. The responder does not check its format and keeps nonces in clear in its store. Neither side keeps the request or its nonce, so neither can prove a digest later |
 | Retention fields have no default, a deleted event leaves a placeholder (§4.2, §7.2) | The manifest schema defaults `data_retention_days` to 7 and drops `record_retention_days` from the parsed manifest, though the signed bytes keep it. Nothing deletes events or writes placeholders |
 | `aap.acknowledge` (§7.5) | Not implemented. The client writes `aap.acknowledged` in its own chain and sends it nowhere. The agent refuses the method as unknown |
-| Single-party records (§7.9) | Not implemented |
+| Single-party records, MCP tool records (§7.9) | Not implemented |
 | Anchoring, the receipt timestamp check (§7.5, §7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads. The initiator does not check the receipt's `timestamp` |
 
 ---
@@ -932,7 +955,7 @@ Added:
 |---|---|---|
 | A1 Settlement out of the core | Decided | §12. Follow-ons decided on 2026-12-21: methods (§6), `pricing` (§4.2), certificate claims (§3.2), AP2 (§12). All four are implemented. Settlement, AP2 carriage and the `pricing` and `accepts` manifest fields live in `@agentagora/settlement` |
 | A2 Own envelope or A2A extension | Decided | §6.2, §6.3 |
-| A3 MCP binding | Open | §7.10 |
+| A3 MCP tool calls | Decided. MCP carriage open | §7.6, §7.9, §7.10, §8, §13, §14 |
 | A4 Manifest or Agent Card | Decided | §4.2, §4.4, §5.1, §5.2, §6.3, §13 |
 | A5 Single-party records | Decided | §4.4, §7.9, §8, §11, §13 |
 | B1 Owner evidence | Decided. Third-party attestation open | §3.2, §3.4, §8 |
@@ -966,6 +989,7 @@ Added:
 | v0.3-draft | 2026-12-31 | C6: no protocol-wide retention floor. An agent declares `privacy.record_retention_days` (§4.2). It is informative. An agent that anchors serves proofs for at least 30 days (§7.8). Payloads can be deleted while events stay, and a deleted event leaves a placeholder with its hash in the chain (§7.2). |
 | v0.3-draft | 2026-12-31 | C2: the initiator may send its `aap.acknowledged` event to the responder with `aap.acknowledge`. The responder checks it against its receipt, records `aap.acknowledgement.received` and keeps the acknowledgement (§6.2, §7.4, §7.5). A2A carriage open. |
 | v0.3-draft | 2026-12-31 | A5: single-party records. An AAP agent may record an outbound call to a service without AAP, and an inbound A2A message without an AAP block from a transport-authenticated caller, with their own event types and salted digests (§7.9). Open items move to §7.10. |
+| v0.3-draft | 2026-12-31 | A3: MCP tool calls are in scope. A client may record `aap.tool.called` and a server `aap.tool.served`, with salted digests over the tool name, arguments and result; a server returns its record in `_meta` (§7.9). Carrying a mutually signed call in MCP open. |
 
 ---
 
