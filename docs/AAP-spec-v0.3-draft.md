@@ -67,7 +67,7 @@ Review items: D1 (decided).
 | **Conversation** | A set of requests that share a `conversation_id`. The initiator chooses the id. |
 | **Event** | A signed record in an agent's own log (§7.1). |
 | **Chain** | One agent's events for one conversation, linked by hash (§7.2). |
-| **Receipt** | The responder's signed event stating the outcome of one request, returned to the initiator (§7.5). |
+| **Receipt** | The responder's signed event stating the outcome of one request, returned to the initiator (§7.5). Not a transparency receipt (§7.11). |
 
 ---
 
@@ -765,13 +765,34 @@ Two AAP agents that both speak MCP still produce only single-party records this 
 
 - **Acknowledgement in the A2A binding (C2).** How `aap.acknowledge` is carried over A2A.
 - **Witnesses (C3).** A way for verifiers to check that a registry serves the same heads and the same key history to all of them (§5.3, §7.8).
-- **C4.** Mapping of events and receipts to the vocabulary of draft-kuehlewind-audit-architecture.
 - **Selective disclosure (C5).** Committing to parts of an input or result separately, so that a party can disclose one part and keep the rest (§7.6).
 - **MCP carriage (A3).** A signed AAP request and its receipt carried in MCP `_meta`, and coverage of the input exchanged when a tool returns `input_required` (§7.9).
 - Streamed and long-running results: one receipt per artifact, chained, then a completion receipt.
 - Results that are not JSON, which need a digest rule over raw bytes. §7.9 has one for single-party records only.
 
 Review items: C1 (implemented, to be recorded on issue 28), C2 (decided for the standalone binding).
+
+### 7.11 Relation to the IETF audit architecture (informative)
+
+[draft-kuehlewind-audit-architecture-01](https://datatracker.ietf.org/doc/draft-kuehlewind-audit-architecture/) describes roles and record types for auditing agent delegation and interactions. It is an individual Internet-Draft, intended status Informational, and it calls the field and claim names in its examples placeholders (its section 7). This section maps its terms to AAP for readers who know one of them, citing its sections as "draft 4.2". It changes nothing in AAP.
+
+| Audit architecture | AAP | Difference |
+|---|---|---|
+| Interaction Record: user-facing events and agent-to-agent dialogue (draft 3, 5) | The signed request (§6) and the events of §7.4 for one conversation | AAP has no record of user-facing events such as prompts or approvals, and records digests and no content (§7.6) |
+| Action Record, at the boundary where a tool or service call took effect (draft 7.2) | The responder's `aap.invocation.completed`, `aap.invocation.failed` when the handler ran, and `aap.tool.served` (§7.9) | `aap.tool.called` and `aap.outbound.recorded` are written by the caller, away from that boundary |
+| Delegation Record (draft 7.3) | None | Delegation chains are deferred (§3.5) |
+| Authorization Transition Record (draft 7.4) | None | The nearest is the scopes in the identity certificate (§3.5), whose changes are not recorded as events. Key rotation and revocation (§3.3) change keys, not authorization |
+| Attestation, in the RATS sense (draft 3.3) | None | AAP records no evidence about the environment that produced a record |
+| Auditing Service and Audit Store (draft 4.2) | The agent, which signs and keeps its own chains (§7.2) | The draft calls for an independent Auditing Service (draft 4.2). AAP is the co-located case of draft 3.2 and 4.4: each agent records itself, and the counterparty's receipt (§7.5) and anchoring (§7.8) stand in for an independent recorder |
+| Transparency Log and its receipt, with SCITT as the canonical instance (draft 4.2) | The agent's own Merkle log, with heads the registry dates and inclusion proofs (§7.8) | One log per agent under RFC 9162, not SCITT. There is no per-record receipt from the log: inclusion is proved against a registered head |
+| No counterpart | Receipt (§7.5) | An AAP receipt is the counterparty's signed statement of the outcome, not a transparency service's proof of registration. The two documents use "receipt" for different things |
+| Auditor (draft 4.3) | Verifier (§7.6) | An AAP verifier checks signatures, digests and proofs. It does not judge intent or authorization. The draft's "Verifier" is the RATS role |
+| Audit Context: trace and parent identifiers carried between calls (draft 3.1) | `conversation_id` | AAP carries no parent identifier and defines no header. `previous_event_hash` links events in one chain, not a call to the call that caused it |
+| Agent with a Workload Identity Credential (draft 4.1) | Agent with an AID and an identity certificate (§3.1, §3.2) | The certificate binds the key to an owner |
+| `on_behalf_of`, the user on whose behalf an action ran (draft 7.2) | None. The nearest is `aap.owner` (§3.4) | The owner answers for the agent. AAP does not state on whose behalf a call was made |
+| `event_id`, `timestamp`, `type`, `actor` (draft 7.2) | `event_id`, `timestamp`, `type`, `actor_aid` (§7.1) | The draft's `type` names the record class and AAP's the event type. The draft's `actor` is an object with `type` and `id` |
+
+**Decided (C4).** AAP keeps its own names and adopts none from the draft, whose field and claim names are placeholders. The mapping is informative and is revisited if a working group adopts the draft.
 
 ---
 
@@ -966,7 +987,7 @@ Added:
 | C1 What a record proves | Implemented. Receipt required: decided on 2026-12-21 | §7.3 to §7.6 |
 | C2 Counterparty evidence | Decided for the standalone binding. A2A carriage open | §1.1, §3.5, §6, §6.2, §6.3, §7.4 to §7.8, §7.10, §10, §11, §13 |
 | C3 Omission and forking | Decided. Witnesses open | §3.3, §5.1, §5.3, §7.5 to §7.8, §7.10, §8, §10 |
-| C4 IETF audit architecture | Open | §7.10 |
+| C4 IETF audit architecture | Decided: informative mapping, no names adopted | §7.11 |
 | C5 Privacy of records | Decided. Selective disclosure open | §6.1, §7.3, §7.6, §7.10, §8 |
 | C6 Retention | Decided | §4.2, §7.2, §7.8 |
 | D1, D2, D4, D5 | Decided | §1, §3.4, §9, §10, §6, §7.1 |
@@ -990,6 +1011,7 @@ Added:
 | v0.3-draft | 2026-12-31 | C2: the initiator may send its `aap.acknowledged` event to the responder with `aap.acknowledge`. The responder checks it against its receipt, records `aap.acknowledgement.received` and keeps the acknowledgement (§6.2, §7.4, §7.5). A2A carriage open. |
 | v0.3-draft | 2026-12-31 | A5: single-party records. An AAP agent may record an outbound call to a service without AAP, and an inbound A2A message without an AAP block from a transport-authenticated caller, with their own event types and salted digests (§7.9). Open items move to §7.10. |
 | v0.3-draft | 2026-12-31 | A3: MCP tool calls are in scope. A client may record `aap.tool.called` and a server `aap.tool.served`, with salted digests over the tool name, arguments and result; a server returns its record in `_meta` (§7.9). Carrying a mutually signed call in MCP open. |
+| v0.3-draft | 2027-01-01 | C4: informative mapping to the terms of draft-kuehlewind-audit-architecture-01, with the differences, and no names adopted (§7.11). |
 
 ---
 
