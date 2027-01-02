@@ -36,7 +36,7 @@ AI agents increasingly act for people and organisations, and increasingly talk t
 
 Everything here is Apache-2.0 and can be self-hosted. Two parties can interoperate without any shared platform in the data path.
 
-> **Spec status.** v0.2.1 is the published spec. The [v0.3 working draft](docs/AAP-spec-v0.3-draft.md) narrows the core to identity, discovery and audit, and records decisions on most items of the [scope review](https://github.com/agentagora/agentagora/issues/28): settlement moves into an optional extension, and the draft defines an experimental A2A binding (a signed Agent Card plus an AAP extension), agent key rotation and revocation, and optional anchoring that shows a dropped record another party holds. Its §15 lists the items still open. The code follows the draft only in part (settlement is split out, and calls return receipts); the draft's §14 lists every gap. See also [Settlement and payments](#settlement-and-payments).
+> **Spec status.** v0.2.1 is the published spec. The [v0.3 working draft](docs/AAP-spec-v0.3-draft.md) narrows the core to identity, discovery and audit, and records a decision on every item of the [scope review](https://github.com/agentagora/agentagora/issues/28), which is now closed: settlement moves into an optional extension, and the draft defines an experimental A2A binding (a signed Agent Card plus an AAP extension), agent key rotation and revocation, optional anchoring that shows a dropped record another party holds, and single-party records, including MCP tool calls. Its §15 lists the follow-ons still open. The code follows the draft only in part (settlement is split out, and calls return receipts); the draft's §14 lists every gap. See also [Settlement and payments](#settlement-and-payments).
 
 ---
 
@@ -162,7 +162,7 @@ Planned work on the protocol core. **Item 1 is in progress. The others have not 
 
 1. **Scope review** against A2A 1.0 and MCP 2026-07; specification **v0.3** limited to identity, discovery and audit, with settlement moved out into an optional extension.
    - *Scope note:* verifying A2A signed Agent Cards falls under this milestone.
-   - *Status:* the [v0.3 working draft](docs/AAP-spec-v0.3-draft.md) records decisions on most review items; its §15 says which remain open. The code follows it only in part (§14 lists the gaps), and v0.3 is not published.
+   - *Status:* the review is closed, and the [v0.3 working draft](docs/AAP-spec-v0.3-draft.md) records a decision on every item; its §15 lists the follow-ons still open. What remains is implementing the draft (§14 lists the gaps) and publishing v0.3.
 2. **Standalone registry** (Node.js, PostgreSQL, Docker) with no cloud-vendor dependency.
 3. **Complete the Python SDK**, building on the existing skeleton: signing, verification and audit-chain support, with examples for two agent frameworks.
 4. **Extended conformance suite** and a public test-report format.
@@ -244,7 +244,7 @@ No native token is involved, and none is planned.
 
 AgentAgora is a non-commercial open-source project. No hosted service is operated, and none is currently planned. The project has no revenue. Anyone can self-host the reference implementation.
 
-- **Spec**: AAP **v0.2.1** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)). A v0.3 working draft ([`docs/AAP-spec-v0.3-draft.md`](docs/AAP-spec-v0.3-draft.md)) is in review and not yet in force.
+- **Spec**: AAP **v0.2.1** is published in this repository ([`docs/AAP-spec.md`](docs/AAP-spec.md)). A v0.3 working draft ([`docs/AAP-spec-v0.3-draft.md`](docs/AAP-spec-v0.3-draft.md)) has a decision on every review item and is not yet in force.
 - **TypeScript**: the protocol library ([`packages/protocol`](packages/protocol/)), the SDK ([`packages/sdk`](packages/sdk/)) and the settlement extension ([`packages/settlement`](packages/settlement/)) live in this repository. They are **not published to npm**; build them from source. The SDK runs end to end over real HTTP and as a Cloudflare Worker.
 - **Conformance**: 40 scenarios in three tiers ([`packages/protocol-compliance`](packages/protocol-compliance/)).
 - **Reference registry**: Cloudflare Workers + D1, with identity issuance, Ed25519 manifest signing and audit-chain validation ([`apps/cloud/api`](apps/cloud/api/)).
