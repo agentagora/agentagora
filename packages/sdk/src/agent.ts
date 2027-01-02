@@ -47,6 +47,13 @@ import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashResult } from "./audit.j
 import { canonicalizeForSigning } from "./canonical.js";
 import { AAPError, VERSION_UNSUPPORTED } from "./errors.js";
 import type { InvokeExtension, InvokeRefusal } from "./extension.js";
+import {
+  type OutboundCall,
+  type RecordWriter,
+  type SinglePartyRecord,
+  SinglePartyRecorder,
+  type ToolCalledCall,
+} from "./records.js";
 import type { RegistryResolver } from "./registry.js";
 import { signEnvelope, verifyEnvelope } from "./signing.js";
 import type { MockTransport, Transport } from "./transport.js";
@@ -62,7 +69,27 @@ export interface CapabilityDefinition<I extends z.ZodTypeAny, O extends z.ZodTyp
   output: O;
   sla?: CapabilitySLA;
   description?: string;
-  handler: (input: z.infer<I>) => Promise<z.infer<O>> | z.infer<O>;
+  handler: (input: z.infer<I>, context: InvocationContext) => Promise<z.infer<O>> | z.infer<O>;
+}
+
+/**
+ * What a capability handler knows about the call it serves. Single-party
+ * records it writes through `records` go into this conversation's chain
+ * (v0.3 draft §7.9), between the started and the completed event: await
+ * them before the handler returns. Once the handler has settled, `records`
+ * refuses to write.
+ */
+export interface InvocationContext {
+  readonly conversationId: string;
+  /** AID of the initiator that signed the request. */
+  readonly from: string;
+  readonly records: ConversationRecords;
+}
+
+/** Single-party records of calls made while serving one AAP call. */
+export interface ConversationRecords {
+  outbound(call: Omit<OutboundCall, "conversationId">): Promise<SinglePartyRecord>;
+  toolCalled(call: Omit<ToolCalledCall, "conversationId">): Promise<SinglePartyRecord>;
 }
 
 /**
@@ -145,6 +172,15 @@ export interface Agent {
    * agent participated in. Returns undefined if unknown.
    */
   getAuditLog(conversationId: string): AuditLog | undefined;
+  /**
+   * Single-party records (v0.3 draft §7.9) signed by this agent and written
+   * into its own chains, such as `aap.tool.served` for an MCP tool it
+   * serves. Available while the agent is serving. A served record opens a
+   * conversation of its own, listed by `listConversations()` and synced by
+   * `CloudAuditSink` like any other: rate-limit served records per caller
+   * (§8).
+   */
+  readonly records: RecordWriter;
   /**
    * IDs of every conversation this agent has an audit log for — the
    * enumeration a periodic audit sync (CloudAuditSink) iterates over.
@@ -252,6 +288,7 @@ class AgentImpl implements Agent {
   readonly aid: string;
   readonly options: AgentOptions;
   private context: ServeContext | undefined;
+  private recorder: SinglePartyRecorder | undefined;
   private readonly auditLogs = new Map<string, AuditLog>();
   private nonceTracker: NonceTracker = new InMemoryNonceTracker();
 
@@ -274,6 +311,13 @@ class AgentImpl implements Agent {
 
   listConversations(): string[] {
     return [...this.auditLogs.keys()];
+  }
+
+  get records(): RecordWriter {
+    if (!this.recorder) {
+      throw new Error(`agent ${this.aid} is not serving — call serve() first`);
+    }
+    return this.recorder;
   }
 
   private logFor(conversationId: string): AuditLog {
@@ -300,6 +344,10 @@ class AgentImpl implements Agent {
       signingKey,
       signingKeyId,
     };
+    this.recorder = new SinglePartyRecorder(
+      { aid: this.aid, privateKey: signingKey, keyId: signingKeyId },
+      { logFor: (id) => this.logFor(id) },
+    );
     if (transport) {
       const mock = transport as MockTransport;
       if (typeof mock.registerAgent === "function") {
@@ -352,6 +400,7 @@ class AgentImpl implements Agent {
       mock.unregisterAgent(this.aid);
     }
     this.context = undefined;
+    this.recorder = undefined;
   }
 
   async handle(envelope: RpcRequestEnvelope): Promise<RpcResponseEnvelope> {
@@ -574,13 +623,37 @@ class AgentImpl implements Agent {
       },
     });
 
-    // 5. Run handler.
+    // 5. Run handler. Records it writes go into this conversation's chain, and
+    //    only until it settles, so that none lands after the receipt.
+    const conversationId = envelope.aap.conversation_id;
+    const recorder = this.records;
+    let settled = false;
+    const open = () => {
+      if (settled) throw new Error("the handler has returned: records are closed for this call");
+    };
+    const context: InvocationContext = {
+      conversationId,
+      from: envelope.aap.from,
+      records: {
+        outbound: async (call) => {
+          open();
+          return recorder.outbound({ ...call, conversationId });
+        },
+        toolCalled: async (call) => {
+          open();
+          return recorder.toolCalled({ ...call, conversationId });
+        },
+      },
+    };
     let raw: unknown;
+    let thrown: { error: unknown } | undefined;
     try {
-      raw = await Promise.resolve(cap.handler(inputResult.data));
+      raw = await Promise.resolve(cap.handler(inputResult.data, context));
     } catch (e) {
-      return await fail(ErrorCodes.Internal, describeError(e));
+      thrown = { error: e };
     }
+    settled = true;
+    if (thrown) return await fail(ErrorCodes.Internal, describeError(thrown.error));
 
     // 6. Validate output.
     const outputResult = cap.output.safeParse(raw);

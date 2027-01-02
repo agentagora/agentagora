@@ -710,7 +710,7 @@ AAP records so far need both parties to implement AAP. When only one does, that 
 | Member | Description |
 |---|---|
 | `target` | The scheme, host, port if not the default, and path of the URL it first requested. No user information, query or fragment, which can hold credentials or personal data |
-| `request_hash` | SHA-256 of the JCS bytes of `{ "salt": <request salt>, "url": <the full URL requested>, "bytes": <the request body, base64url> }` |
+| `request_hash` | SHA-256 of the JCS bytes of `{ "salt": <request salt>, "url": <the full URL requested>, "bytes": <the request body, base64url> }`. The URL is serialized as by the [WHATWG URL Standard](https://url.spec.whatwg.org/), query included, without user information and fragment, which are not part of the request |
 | `response_hash` | SHA-256 of the JCS bytes of `{ "salt": <result salt>, "bytes": <the response body, base64url> }`, or absent when no response came |
 | `status` | The HTTP status code, or absent when no response came |
 
@@ -964,7 +964,7 @@ Added:
 | A party can prove a digest later (§7.3) | The SDK salts `result_hash`, checks the nonce format and keeps only nonce digests in its store, as required. Neither side keeps the request, its nonce or the salt, so neither can prove a digest later |
 | Retention fields have no default, a deleted event leaves a placeholder (§4.2, §7.2) | The manifest schema defaults `data_retention_days` to 7 and drops `record_retention_days` from the parsed manifest, though the signed bytes keep it. Nothing deletes events or writes placeholders |
 | `aap.acknowledge` (§7.5) | Not implemented. The client writes `aap.acknowledged` in its own chain and sends it nowhere. The agent refuses the method as unknown |
-| Single-party records, MCP tool records (§7.9) | Not implemented |
+| Single-party records, MCP tool records (§7.9) | SDK writes outbound and MCP tool records (`SinglePartyRecorder`) and checks a returned served record (`checkToolServedRecord`). It returns the salts and does not keep the per-call secret. Rate-limiting served records per caller, and serving them only to a client the Streamable HTTP transport authenticated, are left to the server that calls it. Inbound A2A records are not implemented. The MCP `_meta` key is left to the caller until it is assigned |
 | Anchoring (§7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads |
 
 ---
