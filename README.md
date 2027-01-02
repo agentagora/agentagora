@@ -2,7 +2,9 @@
 
 # AgentAgora
 
-**An open, self-hostable protocol that lets anyone verify which person or organisation is accountable for an AI agent and what that agent did.**
+**The open accountability layer for AI agents.**
+
+A self-hostable protocol that lets anyone verify which person or organisation is accountable for an agent, and what that agent did.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml/badge.svg)](https://github.com/agentagora/agentagora/actions/workflows/typescript.yml)
