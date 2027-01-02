@@ -10,7 +10,15 @@ The wire-protocol version (`AAP_VERSION` in `src/constants.ts`) and the package'
 
 ## [Unreleased]
 
-**`AAP_VERSION` stays `"0.2"`.** These follow decisions recorded on the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28): settlement leaves the core.
+**`AAP_VERSION` is `"0.3"`.** The wire follows the [v0.3 working draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md), a breaking revision (§9, §13).
+
+### Changed (breaking)
+
+- `AAP_VERSION` is `"0.3"`, and `SUPPORTED_AAP_VERSIONS` is `["0.3"]`. An envelope in v0.1 or v0.2 no longer validates. A v0.3 result digest is salted, so a v0.2 peer would compute a different one; the draft does not expect an implementation to speak both (§9).
+- `aap.nonce` must be unpadded base64url that decodes to 12 to 64 bytes (§6.1), in requests and responses alike, with the unused bits of a final partial group zero, as a strict RFC 4648 decoder requires. `NonceSchema` is the new schema for it, and the exported JSON Schema states the rule as one pattern.
+- **Compat:** a peer on an earlier version is refused with -32009, and a nonce such as `"n1"` is refused as a malformed envelope.
+
+The entries below follow decisions recorded on the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28): settlement leaves the core.
 
 ### Removed
 

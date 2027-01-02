@@ -6,19 +6,17 @@
  */
 
 /** AAP protocol version this package emits on every signed envelope. */
-export const AAP_VERSION = "0.2" as const;
+export const AAP_VERSION = "0.3" as const;
 
 /**
  * Wire versions this package accepts on inbound envelopes.
  *
- * v0.2 is a backward-compatible MINOR over v0.1. What it added (AP2
- * mandate carriage, the `x402` channel) now lives in the settlement
- * extension, `@agentagora/settlement`.
- * Per the versioning policy, a v0.1 envelope MUST still validate — so we
- * accept the whole supported set inbound while only ever emitting the
- * latest (`AAP_VERSION`).
+ * v0.3 is a breaking revision of v0.2 (v0.3 draft §9, §13): the result
+ * digest is salted and the nonce has a fixed format, so a v0.1 or v0.2
+ * peer computes different digests. An implementation is not expected to
+ * speak both, and a receiver refuses any other version with -32009.
  */
-export const SUPPORTED_AAP_VERSIONS = ["0.1", "0.2"] as const;
+export const SUPPORTED_AAP_VERSIONS = ["0.3"] as const;
 
 export type SupportedAapVersion = (typeof SUPPORTED_AAP_VERSIONS)[number];
 

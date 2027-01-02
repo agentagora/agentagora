@@ -8,6 +8,17 @@ The SDK is the canonical reference implementation of AAP for clients (agents cal
 
 ## [Unreleased]
 
+### Changed (breaking): v0.3 wire and records
+
+These follow the [v0.3 working draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md).
+
+- Every request and response is stamped `0.3`, and only `0.3` is accepted (§9). The client no longer sends `0.1` for a plain call and `0.2` for one with extension members.
+- `result_hash` is salted (§7.3): SHA-256 over the RFC 8785 bytes of `{ salt, result }`, where the salt is the SHA-256 of `aap.result:` followed by the request's nonce. `hashResult(result, nonce)` takes the nonce, or `{ salt }` when only the salt was disclosed. `resultSalt(nonce)` gives the salt, and `hashJson(value)` the plain digest `hashResult` used to compute.
+- The initiator rejects a receipt whose `timestamp` is more than 5 minutes before or 30 seconds after the response arrived (§7.5 check 7). The call is then archived as `unconfirmed`, and the error has `unconfirmed` set.
+- The initiator's `aap.conversation.archived` after a refusal no longer holds the error object. It holds `request_hash` and `receipt_hash`, and the responder's receipt states the error code (§7.4). The error is still in the returned snapshot.
+- `InMemoryNonceTracker` and `CloudNonceTracker` keep a SHA-256 digest of conversation, sender and nonce instead of the nonce (§6.1). The key sent to `/v1/nonces/check` is that digest in hex.
+- **Compat:** a peer on an earlier SDK is refused with -32009, and its records use unsalted result digests. Receipts and chains written before this change verify as before, but their `result_hash` is not the v0.3 digest. Code that called `hashResult(value)` with one argument does not compile: use `hashResult(value, nonce)` for a result and `hashJson(value)` for a plain digest.
+
 ### Removed: settlement moves to `@agentagora/settlement`
 
 Settlement leaves the AAP core ([issue 28](https://github.com/agentagora/agentagora/issues/28), decision A1). Everything below now lives in [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement), which plugs into the extension points added here.
@@ -25,7 +36,6 @@ Settlement leaves the AAP core ([issue 28](https://github.com/agentagora/agentag
 ### Added
 
 - **Extension points.** `CallOptions.extensions` takes `CallExtension`s, which can add `params` members and data to `aap.conversation.opened`, write events into the initiator's chain, set the final status and replace the error of a failed call. `AgentOptions.extensions` takes `InvokeExtension`s, which inspect each authenticated request and can add data to `aap.invocation.started` or refuse it. Neither can change `capability`, `input`, the core members of the core events, or how responses and receipts are checked. `CORE_PARAMS` lists the `params` members reserved to the core. Two extensions may not set the same `params` or event member, an extension may not write core event types or write after the chain is archived, and a malformed `InvokeExtension` result ends in a signed -32099 failure, so every authenticated request still ends in one record.
-- A request that carries extension `params` members is stamped with the current wire version (`0.2`); a plain request stays `0.1`, as before.
 
 ### Changed
 

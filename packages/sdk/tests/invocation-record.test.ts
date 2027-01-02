@@ -25,6 +25,7 @@ import {
   hashEvent,
   hashResult,
   publicKeyFrom,
+  resultSalt,
   signAuditEvent,
   signEnvelope,
   verifyAuditEvent,
@@ -71,7 +72,7 @@ describe("invocation records", () => {
     const ack = eventOfType(conv.audit.events, "aap.acknowledged");
 
     const requestHash = hashEnvelope(sent);
-    const resultHash = hashResult(conv.result);
+    const resultHash = hashResult(conv.result, sent.aap.nonce);
     expect(requestHash).toMatch(/^sha256:[0-9a-f]{64}$/);
 
     expect(started.data.request_hash).toBe(requestHash);
@@ -89,19 +90,19 @@ describe("invocation records", () => {
 
     expect(await verifyAuditEvent(completed, bobPub)).toBe(true);
     expect(completed.data.request_hash).toBe(hashEnvelope(sent));
-    expect(completed.data.result_hash).toBe(hashResult(conv.result));
+    expect(completed.data.result_hash).toBe(hashResult(conv.result, sent.aap.nonce));
 
     // A different request or a different result does not match the record.
     const otherRequest = structuredClone(sent);
     (otherRequest.params as { input: { message: string } }).input.message = "something else";
     expect(hashEnvelope(otherRequest)).not.toBe(completed.data.request_hash);
-    expect(hashResult({ reply: "pong: hello", echoedMessage: "forged" })).not.toBe(
+    expect(hashResult({ reply: "pong: hello", echoedMessage: "forged" }, sent.aap.nonce)).not.toBe(
       completed.data.result_hash,
     );
 
     // Editing the digest in the event breaks the responder's signature.
     const edited = structuredClone(completed);
-    edited.data.result_hash = hashResult({ reply: "forged" });
+    edited.data.result_hash = hashResult({ reply: "forged" }, sent.aap.nonce);
     expect(await verifyAuditEvent(edited, bobPub)).toBe(false);
   });
 
@@ -112,10 +113,10 @@ describe("invocation records", () => {
       method: "aap.invoke",
       params: { capability: "ping", input: { message: "hello" } },
       aap: {
-        version: "0.1",
+        version: "0.3",
         conversation_id: "conv_1",
         timestamp: "2026-12-16T12:00:00.000Z",
-        nonce: "n1",
+        nonce: "nonce_0000000001",
         from: "aid:example:alice/orchestrator",
         to: "aid:example:bob/echo",
         signature: { alg: "EdDSA", key_id: "k", value: "AAAA" },
@@ -135,14 +136,18 @@ type WithReceipt = RpcResponseEnvelope & { aap: { receipt?: AuditEvent } };
 
 /** Alice's client over a transport that lets the test rewrite Bob's response. */
 async function callWithRewrittenResponse(
-  rewrite: (response: WithReceipt, rig: Awaited<ReturnType<typeof makeTwoAgentRig>>) => void,
+  rewrite: (
+    response: WithReceipt,
+    rig: Awaited<ReturnType<typeof makeTwoAgentRig>>,
+    request: RpcRequestEnvelope,
+  ) => void | Promise<void>,
   capability: "ping" | "crash" = "ping",
 ) {
   const rig = await makeTwoAgentRig();
   const tap: Transport = {
     async send(envelope) {
       const response = structuredClone(await rig.transport.send(envelope)) as WithReceipt;
-      rewrite(response, rig);
+      await rewrite(response, rig, envelope as RpcRequestEnvelope);
       // Re-sign as Bob, so only the receipt check can catch the change.
       return signEnvelope(response, { privateKey: rig.bobKey, keyId: rig.bobKeyId });
     },
@@ -156,7 +161,7 @@ async function callWithRewrittenResponse(
     signingKeyId: rig.aliceKeyId,
   });
   const input = capability === "ping" ? { message: "hello" } : {};
-  return { rig, call: () => client.callRich(rig.bobAgent.aid, capability, input) };
+  return { rig, client, call: () => client.callRich(rig.bobAgent.aid, capability, input) };
 }
 
 describe("receipt returned in the response", () => {
@@ -197,12 +202,62 @@ describe("receipt returned in the response", () => {
   });
 
   it("rejects a receipt whose digests were edited after signing", async () => {
-    const { call } = await callWithRewrittenResponse((response) => {
+    const { call } = await callWithRewrittenResponse((response, _rig, request) => {
       (response as { result: unknown }).result = { reply: "swapped", echoedMessage: "hello" };
       const receipt = response.aap.receipt as AuditEvent;
-      receipt.data.result_hash = hashResult({ reply: "swapped", echoedMessage: "hello" });
+      receipt.data.result_hash = hashResult(
+        { reply: "swapped", echoedMessage: "hello" },
+        request.aap.nonce,
+      );
     });
     await expect(call()).rejects.toThrow(/receipt rejected: signature does not verify/);
+  });
+
+  it.each([
+    ["more than 5 minutes before", -(5 * 60_000 + 5_000)],
+    ["more than 30 seconds after", 35_000],
+  ])("rejects a receipt dated %s the response arrived, as unconfirmed", async (_, offsetMs) => {
+    const { call } = await callWithRewrittenResponse(async (response, rig) => {
+      // Re-signed by the responder, so only the date is wrong.
+      const receipt = response.aap.receipt as AuditEvent;
+      receipt.timestamp = new Date(Date.now() + offsetMs).toISOString();
+      await signAuditEvent(receipt, { privateKey: rig.bobKey, keyId: rig.bobKeyId });
+    });
+    const error = await call().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AAPError);
+    expect((error as Error).message).toMatch(/receipt rejected: timestamp is outside the window/);
+    expect((error as AAPError).unconfirmed).toBe(true);
+  });
+
+  it.each([
+    ["4 min 55 s before", -(4 * 60_000 + 55_000)],
+    ["25 s after", 25_000],
+  ])("accepts a receipt dated %s the response arrived", async (_, offsetMs) => {
+    const { call } = await callWithRewrittenResponse(async (response, rig) => {
+      const receipt = response.aap.receipt as AuditEvent;
+      receipt.timestamp = new Date(Date.now() + offsetMs).toISOString();
+      await signAuditEvent(receipt, { privateKey: rig.bobKey, keyId: rig.bobKeyId });
+    });
+    const conv = await call();
+    expect(conv.error).toBeUndefined();
+    expect(conv.receipt).toBeDefined();
+  });
+
+  it("rejects a late failure receipt, and archives the call as unconfirmed", async () => {
+    const { client, call } = await callWithRewrittenResponse(async (response, rig) => {
+      const receipt = response.aap.receipt as AuditEvent;
+      receipt.timestamp = new Date(Date.now() - 10 * 60_000).toISOString();
+      await signAuditEvent(receipt, { privateKey: rig.bobKey, keyId: rig.bobKeyId });
+    }, "crash");
+    const error = (await call().catch((e: unknown) => e)) as AAPError;
+    expect(error).toBeInstanceOf(AAPError);
+    expect(error.message).toMatch(/receipt rejected: timestamp is outside the window/);
+    expect(error.unconfirmed).toBe(true);
+    const events = client.getAuditLog(error.conversationId as string)?.events ?? [];
+    const archived = eventOfType(events, "aap.conversation.archived");
+    expect(archived.data).toMatchObject({ unconfirmed: true });
+    expect(archived.data.request_hash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(archived.data.receipt_hash).toBeUndefined();
   });
 
   it("rejects a receipt taken from another conversation", async () => {
@@ -306,10 +361,10 @@ describe("invocation record test vectors", () => {
       method: "aap.invoke",
       params: { capability: "ping", input: { message: "hello" } },
       aap: {
-        version: "0.1",
+        version: "0.3",
         conversation_id: "conv_0001",
         timestamp: "2026-12-16T12:00:00.000Z",
-        nonce: "nonce_0001",
+        nonce: "q7Xb2LwP0sVd9KcA",
         from: alice,
         to: bob,
         signature: { alg: "EdDSA", key_id: `${alice}#k1`, value: "" },
@@ -318,7 +373,8 @@ describe("invocation record test vectors", () => {
     await signEnvelope(request, { privateKey: aliceKey, keyId: `${alice}#k1` });
     const result = { reply: "pong: hello", echoedMessage: "hello" };
     const requestHash = hashEnvelope(request);
-    const resultHash = hashResult(result);
+    const resultSaltValue = resultSalt(request.aap.nonce);
+    const resultHash = hashResult(result, request.aap.nonce);
 
     const started = {
       event_id: "evt_0001",
@@ -349,10 +405,10 @@ describe("invocation record test vectors", () => {
       id: "req_0001",
       result,
       aap: {
-        version: "0.1",
+        version: "0.3",
         conversation_id: "conv_0001",
         timestamp: "2026-12-16T12:00:00.300Z",
-        nonce: "nonce_0002",
+        nonce: "Zt4mR8yQn1JwE6hU",
         from: bob,
         to: alice,
         receipt: completed,
@@ -363,7 +419,7 @@ describe("invocation record test vectors", () => {
 
     const produced = {
       description:
-        "Fixed inputs and expected outputs for AAP invocation records and the receipt returned in the response. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>.",
+        "Fixed inputs and expected outputs for AAP invocation records and the receipt returned in the response. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>. result_hash is over {salt, result}, where result_salt is the SHA-256 of the UTF-8 bytes of aap.result: followed by the request nonce (AAP v0.3 draft §7.3).",
       keys: {
         initiator_public_key: b64uEncode(await publicKeyFrom(aliceKey)),
         responder_public_key: b64uEncode(await publicKeyFrom(bobKey)),
@@ -371,6 +427,7 @@ describe("invocation record test vectors", () => {
       request,
       request_hash: requestHash,
       result,
+      result_salt: resultSaltValue,
       result_hash: resultHash,
       responder_events: [started, completed],
       responder_event_hashes: [hashEvent(started), hashEvent(completed)],
@@ -395,7 +452,18 @@ describe("invocation record test vectors", () => {
     expect(await verifyAuditEvent(published.response.aap.receipt, bobPub)).toBe(true);
     expect(hashEvent(published.response.aap.receipt)).toBe(published.receipt_hash);
     expect(hashEnvelope(published.request)).toBe(published.request_hash);
-    expect(hashResult(published.result)).toBe(published.result_hash);
+    expect(hashResult(published.result, { salt: published.result_salt })).toBe(
+      published.result_hash,
+    );
+    expect(resultSalt(published.request.aap.nonce)).toBe(published.result_salt);
+    // Fixed literals, computed outside the SDK, so a regenerated file cannot
+    // carry a wrong salt or digest unnoticed.
+    expect(resultSalt("q7Xb2LwP0sVd9KcA")).toBe(
+      "sha256:4fd1fc9a15bb855a23de08bd96c8d1fe078b27e6fef8ee5be3b69a23df1dbcb8",
+    );
+    expect(published.result_hash).toBe(
+      "sha256:6da7750db253294277fcdc0be0d54ad4e3fd45ff5d2db0b7434d733296ec869f",
+    );
     expect(published.responder_events[1].previous_event_hash).toBe(
       published.responder_event_hashes[0],
     );

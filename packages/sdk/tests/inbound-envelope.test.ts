@@ -42,10 +42,10 @@ async function request(
     params: { capability: "ping", input: { message: "hi" } },
     ...top,
     aap: {
-      version: "0.2",
+      version: "0.3",
       conversation_id: "conv_1",
       timestamp: new Date().toISOString(),
-      nonce: "nonce_1",
+      nonce: "nonce_0000000001",
       from: rig.aliceAid,
       to: rig.bobAgent.aid,
       signature: { alg: "EdDSA", key_id: rig.aliceKeyId, value: "" },
@@ -78,11 +78,11 @@ describe("wire version", () => {
     expect(response.aap.version).toBe(version);
   });
 
-  it.each(["0.3", "1.0", "9.9", "", "0.2.1"])("refuses %j with -32009", async (version) => {
+  it.each(["0.1", "0.2", "1.0", "9.9", "", "0.3.1"])("refuses %j with -32009", async (version) => {
     const rig = await makeTwoAgentRig();
     const { response, error } = await refused(rig, await request(rig, { version }));
     expect(error.code).toBe(-32009);
-    expect(error.data).toEqual({ supported: ["0.1", "0.2"] });
+    expect(error.data).toEqual({ supported: ["0.3"] });
     // The refusal does not claim the version it refuses.
     expect(RpcResponseEnvelopeSchema.safeParse(response).success).toBe(true);
   });
@@ -97,6 +97,11 @@ describe("wire version", () => {
 describe("envelope format", () => {
   it.each([
     ["empty nonce", { nonce: "" }, /aap\.nonce/],
+    ["nonce under 12 bytes", { nonce: "AAAAAAAAAAAAAAA" }, /aap\.nonce/],
+    ["nonce over 64 bytes", { nonce: "A".repeat(87) }, /aap\.nonce/],
+    ["nonce of impossible length", { nonce: "A".repeat(17) }, /aap\.nonce/],
+    ["nonce that is not base64url", { nonce: "nonce+0000000001" }, /aap\.nonce/],
+    ["padded nonce", { nonce: "AAAAAAAAAAAAAAAAAA==" }, /aap\.nonce/],
     ["empty conversation id", { conversation_id: "" }, /aap\.conversation_id/],
     ["malformed sender AID", { from: "alice" }, /aap\.from/],
   ])("refuses %s", async (_name, aap, message) => {

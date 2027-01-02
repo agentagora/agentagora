@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Describes what the SDK implements. It was the input to the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28), items C1 and C2. The draft text is now §7 of the [v0.3 working draft](AAP-spec-v0.3-draft.md), which goes further (salted result digests, anchoring, retention). Not part of AAP v0.2.1 |
+| **Status** | Describes what the SDK implements. It was the input to the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28), items C1 and C2. The draft text is now §7 of the [v0.3 working draft](AAP-spec-v0.3-draft.md), which goes further (acknowledgement delivery, anchoring, retention). The SDK follows it for the wire version, the nonce format, salted result digests and the receipt timestamp check. Not part of AAP v0.2.1 |
 | **Implemented** | The digests, the events, the receipt in the response and failure records, in `@agentagora/sdk`. Everything under "Not done yet" is open |
 | **Test vectors** | [`packages/sdk/tests/vectors/invocation-record.json`](../packages/sdk/tests/vectors/invocation-record.json) |
 
@@ -23,10 +23,15 @@ the empty string. These are the bytes the initiator's signature covers, so
 the digest commits to the capability, the input, any mandates, both AIDs, the
 conversation, the timestamp, the nonce and the key that signed.
 
-**`result_hash`** is the digest of the RFC 8785 bytes of the `result` value
-from the response. It covers the value and not the response envelope. The
-event that carries it already says who produced the result, in which
-conversation and when.
+**`result_hash`** is the digest of the RFC 8785 bytes of
+`{ "salt": <salt>, "result": <the result value> }`. The salt is the SHA-256
+of the UTF-8 bytes of `aap.result:` followed by the request's nonce, written
+the same way (`resultSalt(nonce)` in the SDK). It covers the value and not
+the response envelope. The event that carries it already says who produced
+the result, in which conversation and when. Without the salt, a third party
+cannot confirm a guessed result, and equal results of different calls have
+different digests. To prove a result later, a party discloses the salt, not
+the nonce.
 
 ## Where they are recorded
 
@@ -47,16 +52,16 @@ The responder's completed event, from the test vectors:
   "type": "aap.invocation.completed",
   "timestamp": "2026-12-16T12:00:00.200Z",
   "actor_aid": "aid:example:bob/echo",
-  "previous_event_hash": "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
+  "previous_event_hash": "sha256:8a4ee4549cc5b71914a2f52590beaa8d77d557a22fa4f28d9474920b4fda18c8",
   "data": {
     "capability": "ping",
-    "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b",
-    "result_hash": "sha256:02b2cb98d56630ff180ab5219876f7590d0a9271e4609466b4f8c39cffccd429"
+    "request_hash": "sha256:a7f7e1f2f06984682be81625d4a53fadcd82ee465ba38f8493a2307786ab0308",
+    "result_hash": "sha256:6da7750db253294277fcdc0be0d54ad4e3fd45ff5d2db0b7434d733296ec869f"
   },
   "signature": {
     "alg": "EdDSA",
     "key_id": "aid:example:bob/echo#k1",
-    "value": "HKUKaBc_ml1n3GLaR5aOj1zcrAFYJfT6pzSOQVa2UBGunnBhUxKi3-9T4b8WP-QxsgQNM4Xysx3bygK2FXc_CA"
+    "value": "vMDtfg1PESbpIui-v2DH2OxjJ2BeuQV0gaNFvQfrM5FroJMDAToYDHpHxmbRBQQLbYAfm6APGy4KIro_nWWgCg"
   }
 }
 ```
@@ -73,8 +78,8 @@ Given the responder's completed event and the responder's public key:
 2. Given the request envelope, its digest equals `request_hash`, so the
    statement is about that request. The envelope's own signature shows the
    initiator sent it.
-3. Given a result value, its digest equals `result_hash`, so that is the
-   result the responder recorded.
+3. Given a result value and its salt, their digest equals `result_hash`, so
+   that is the result the responder recorded.
 
 Given both parties' chains, the initiator's `aap.acknowledged` and the
 responder's `aap.invocation.completed` carry the same two digests or they do
@@ -92,10 +97,10 @@ inside the signed block of the success response:
   "id": "req_0001",
   "result": { "reply": "pong: hello", "echoedMessage": "hello" },
   "aap": {
-    "version": "0.1",
+    "version": "0.3",
     "conversation_id": "conv_0001",
     "timestamp": "2026-12-16T12:00:00.300Z",
-    "nonce": "nonce_0002",
+    "nonce": "Zt4mR8yQn1JwE6hU",
     "from": "aid:example:bob/echo",
     "to": "aid:example:alice/orchestrator",
     "receipt": { "...": "the aap.invocation.completed event shown above" },
@@ -111,8 +116,12 @@ hold, and otherwise treats the whole response as invalid:
 2. `actor_aid` is the responder it called.
 3. `conversation_id` is the conversation of the request.
 4. `data.request_hash` equals the digest of the request it sent.
-5. `data.result_hash` equals the digest of the `result` it received.
+5. `data.result_hash` equals the digest of the `result` it received, salted
+   with its request's nonce.
 6. The event signature verifies under the responder's key.
+7. `timestamp` is no more than 5 minutes before and 30 seconds after the
+   moment the response arrived. Otherwise the call is archived as
+   `unconfirmed`.
 
 It then records `receipt_hash`, the hash of the receipt event, in its own
 `aap.acknowledged` event, next to the two digests.
@@ -143,7 +152,7 @@ chain stays linked.
   "actor_aid": "aid:example:bob/echo",
   "data": {
     "capability": "ping",
-    "request_hash": "sha256:9fe6...5f9b",
+    "request_hash": "sha256:a7f7...0308",
     "error_code": -32004
   }
 }

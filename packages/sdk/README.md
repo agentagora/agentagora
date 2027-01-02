@@ -4,7 +4,7 @@
 
 TypeScript SDK for the [AgentAgora Protocol (AAP)](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec.md). It lets two agents owned by different parties exchange Ed25519-signed calls, and gives each side a hash-chained audit log of the conversation that can be verified afterwards.
 
-**Status: pre-alpha.** This release implements AAP v0.2.1. The spec is not frozen and the next revision may break the API; see the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28). Pin an exact version.
+**Status: pre-alpha.** This release speaks wire version `0.3` and implements part of the [AAP v0.3 working draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md); its §14 lists where it differs. It does not interoperate with v0.2.1 peers. The spec is not frozen and the API may break. Pin an exact version.
 
 ## Install
 
@@ -82,7 +82,7 @@ console.log(bob.getAuditLog(conv.id)?.verifyChain()); // true (Bob's chain)
 |---|---|
 | Signing and verification (Ed25519 over RFC 8785 JCS) | Implemented |
 | Hash-chained audit log (`AuditLog`, `hashEvent`, `verifyChain`) | Implemented |
-| Request and result digests in the invocation events (`hashEnvelope`, `hashResult`) | Implemented |
+| Request and result digests in the invocation events (`hashEnvelope`, `hashResult`, `resultSalt`) | Implemented. The result digest is salted from the request nonce (v0.3 draft §7.3) |
 | Receipt returned in the response and required by the initiator (`ConversationSnapshot.receipt`) | Implemented; not in AAP v0.2.1. A responder that sends none cannot be called |
 | Signed record for a failed call (`aap.invocation.failed`) | Implemented; not in AAP v0.2.1 |
 | `createAgent` / `capability` / `fetchHandler()` | Implemented |

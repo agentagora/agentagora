@@ -1,5 +1,5 @@
 {
-  "description": "Fixed inputs and expected outputs for AAP invocation records and the receipt returned in the response. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>.",
+  "description": "Fixed inputs and expected outputs for AAP invocation records and the receipt returned in the response. Keys are test keys: the Ed25519 seeds are 32 bytes of 0x01 (initiator) and 32 bytes of 0x02 (responder). Digests are SHA-256 over RFC 8785 bytes, written as sha256:<hex>. result_hash is over {salt, result}, where result_salt is the SHA-256 of the UTF-8 bytes of aap.result: followed by the request nonce (AAP v0.3 draft §7.3).",
   "keys": {
     "initiator_public_key": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
     "responder_public_key": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
@@ -15,25 +15,26 @@
       }
     },
     "aap": {
-      "version": "0.1",
+      "version": "0.3",
       "conversation_id": "conv_0001",
       "timestamp": "2026-12-16T12:00:00.000Z",
-      "nonce": "nonce_0001",
+      "nonce": "q7Xb2LwP0sVd9KcA",
       "from": "aid:example:alice/orchestrator",
       "to": "aid:example:bob/echo",
       "signature": {
         "alg": "EdDSA",
         "key_id": "aid:example:alice/orchestrator#k1",
-        "value": "M-9lwyzPvyeYurHYzH8lCB0syvLou85DqwWjk-4kTnpjOoA_H8lE41ejMFVxeF1cyhQP9LtZ-0IR8FASnXt-Cg"
+        "value": "13bjuLl1p58S9inGxZGkBe6DxvREk6zIaFbFIcHWKElSUwSpgmlWHzMNHbxdEgtixSG791JIrgJomS2V3u6aBQ"
       }
     }
   },
-  "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b",
+  "request_hash": "sha256:a7f7e1f2f06984682be81625d4a53fadcd82ee465ba38f8493a2307786ab0308",
   "result": {
     "reply": "pong: hello",
     "echoedMessage": "hello"
   },
-  "result_hash": "sha256:02b2cb98d56630ff180ab5219876f7590d0a9271e4609466b4f8c39cffccd429",
+  "result_salt": "sha256:4fd1fc9a15bb855a23de08bd96c8d1fe078b27e6fef8ee5be3b69a23df1dbcb8",
+  "result_hash": "sha256:6da7750db253294277fcdc0be0d54ad4e3fd45ff5d2db0b7434d733296ec869f",
   "responder_events": [
     {
       "event_id": "evt_0001",
@@ -45,12 +46,12 @@
       "data": {
         "capability": "ping",
         "from": "aid:example:alice/orchestrator",
-        "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b"
+        "request_hash": "sha256:a7f7e1f2f06984682be81625d4a53fadcd82ee465ba38f8493a2307786ab0308"
       },
       "signature": {
         "alg": "EdDSA",
         "key_id": "aid:example:bob/echo#k1",
-        "value": "Qt1lysxl_eKCuDrf1VTG1J0CHbUf8BH1rVlbbZhosic-3C8xM-Q-g_p3tXBGUGJyAFBsZflQJg7a69MIP02VBA"
+        "value": "adaYtLVGNS4OruYnTqyQcQGKTuWBOXYyUEaDcFijFJgamDwvpabnCSQUTEWdQQBO20jOETvwI-GL4cnCD0hSDA"
       }
     },
     {
@@ -59,22 +60,22 @@
       "type": "aap.invocation.completed",
       "timestamp": "2026-12-16T12:00:00.200Z",
       "actor_aid": "aid:example:bob/echo",
-      "previous_event_hash": "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
+      "previous_event_hash": "sha256:8a4ee4549cc5b71914a2f52590beaa8d77d557a22fa4f28d9474920b4fda18c8",
       "data": {
         "capability": "ping",
-        "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b",
-        "result_hash": "sha256:02b2cb98d56630ff180ab5219876f7590d0a9271e4609466b4f8c39cffccd429"
+        "request_hash": "sha256:a7f7e1f2f06984682be81625d4a53fadcd82ee465ba38f8493a2307786ab0308",
+        "result_hash": "sha256:6da7750db253294277fcdc0be0d54ad4e3fd45ff5d2db0b7434d733296ec869f"
       },
       "signature": {
         "alg": "EdDSA",
         "key_id": "aid:example:bob/echo#k1",
-        "value": "HKUKaBc_ml1n3GLaR5aOj1zcrAFYJfT6pzSOQVa2UBGunnBhUxKi3-9T4b8WP-QxsgQNM4Xysx3bygK2FXc_CA"
+        "value": "vMDtfg1PESbpIui-v2DH2OxjJ2BeuQV0gaNFvQfrM5FroJMDAToYDHpHxmbRBQQLbYAfm6APGy4KIro_nWWgCg"
       }
     }
   ],
   "responder_event_hashes": [
-    "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
-    "sha256:0fd0cf4432316d5e819bd72755aa12fbd7cdd459d4bf45a88f471a8955c1887d"
+    "sha256:8a4ee4549cc5b71914a2f52590beaa8d77d557a22fa4f28d9474920b4fda18c8",
+    "sha256:6110e3cd2bf61eeff934fab81794e7c588cbe05f59d15f25d39530ee29bad5bb"
   ],
   "response": {
     "jsonrpc": "2.0",
@@ -84,10 +85,10 @@
       "echoedMessage": "hello"
     },
     "aap": {
-      "version": "0.1",
+      "version": "0.3",
       "conversation_id": "conv_0001",
       "timestamp": "2026-12-16T12:00:00.300Z",
-      "nonce": "nonce_0002",
+      "nonce": "Zt4mR8yQn1JwE6hU",
       "from": "aid:example:bob/echo",
       "to": "aid:example:alice/orchestrator",
       "receipt": {
@@ -96,24 +97,24 @@
         "type": "aap.invocation.completed",
         "timestamp": "2026-12-16T12:00:00.200Z",
         "actor_aid": "aid:example:bob/echo",
-        "previous_event_hash": "sha256:06d9fd8b31df6b5c338722c73424bcdf32ca86d990bd01a57cf5125ae9683bae",
+        "previous_event_hash": "sha256:8a4ee4549cc5b71914a2f52590beaa8d77d557a22fa4f28d9474920b4fda18c8",
         "data": {
           "capability": "ping",
-          "request_hash": "sha256:9fe64c0f072b751b21db11c5be49af28c0ea77d75ca00df11f2aaa5dd7e45f9b",
-          "result_hash": "sha256:02b2cb98d56630ff180ab5219876f7590d0a9271e4609466b4f8c39cffccd429"
+          "request_hash": "sha256:a7f7e1f2f06984682be81625d4a53fadcd82ee465ba38f8493a2307786ab0308",
+          "result_hash": "sha256:6da7750db253294277fcdc0be0d54ad4e3fd45ff5d2db0b7434d733296ec869f"
         },
         "signature": {
           "alg": "EdDSA",
           "key_id": "aid:example:bob/echo#k1",
-          "value": "HKUKaBc_ml1n3GLaR5aOj1zcrAFYJfT6pzSOQVa2UBGunnBhUxKi3-9T4b8WP-QxsgQNM4Xysx3bygK2FXc_CA"
+          "value": "vMDtfg1PESbpIui-v2DH2OxjJ2BeuQV0gaNFvQfrM5FroJMDAToYDHpHxmbRBQQLbYAfm6APGy4KIro_nWWgCg"
         }
       },
       "signature": {
         "alg": "EdDSA",
         "key_id": "aid:example:bob/echo#k1",
-        "value": "_F2tgDEpP7BMltp1J0Pu0xB3Y5zEBdk8PEAye9FWErdEzo-XOgK0mGQXAxMd0r5SjTYRbL5IkP4GMeZ1fd5UDg"
+        "value": "ZDbeH6PCyQExxSO3w89jn93Snxnl8gVuzI5Z12ssJdgYKsK-hGynxiHZn6kPXogYs9dtxpRkVVpLqGFxWvLvBQ"
       }
     }
   },
-  "receipt_hash": "sha256:0fd0cf4432316d5e819bd72755aa12fbd7cdd459d4bf45a88f471a8955c1887d"
+  "receipt_hash": "sha256:6110e3cd2bf61eeff934fab81794e7c588cbe05f59d15f25d39530ee29bad5bb"
 }

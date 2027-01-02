@@ -33,7 +33,9 @@ export {
   INVOCATION_FAILED,
   hashEnvelope,
   hashEvent,
+  hashJson,
   hashResult,
+  resultSalt,
 } from "./audit.js";
 export {
   AAPError,

@@ -62,13 +62,13 @@ describe("CallExtension", () => {
       { extensions: [extension] },
     );
     expect(sent[0]?.params).toMatchObject({ ext: { a: 1 }, capability: "ping" });
-    expect(sent[0]?.aap.version).toBe("0.2");
+    expect(sent[0]?.aap.version).toBe("0.3");
     const opened = conv.audit.events[0];
     // The core member wins over the extension's.
     expect(opened?.data).toMatchObject({ ext_hash: "h", capability: "ping" });
   });
 
-  it("keeps version 0.1 when no extension adds params", async () => {
+  it("stamps version 0.3 when no extension adds params", async () => {
     const rig = await makeTwoAgentRig();
     const { client, sent } = tap(rig);
     await client.callRich(
@@ -77,7 +77,7 @@ describe("CallExtension", () => {
       { message: "hi" },
       { extensions: [{ prepare: () => ({ opened: { x: 1 } }) }] },
     );
-    expect(sent[0]?.aap.version).toBe("0.1");
+    expect(sent[0]?.aap.version).toBe("0.3");
   });
 
   it.each([["capability"], ["input"]])(
