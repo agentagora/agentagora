@@ -16,6 +16,7 @@
  */
 
 import type { RpcRequestEnvelope } from "@agentagora/protocol";
+import { nonceKey } from "./_internal/nonce-key.js";
 import { InMemoryNonceTracker, type NonceTracker } from "./agent.js";
 
 export interface CloudNonceTrackerOptions {
@@ -90,8 +91,4 @@ export class CloudNonceTracker implements NonceTracker {
     );
     return this.fallback.check(envelope, nowMs);
   }
-}
-
-function nonceKey(envelope: RpcRequestEnvelope): string {
-  return `${envelope.aap.conversation_id}\x00${envelope.aap.from}\x00${envelope.aap.nonce}`;
 }

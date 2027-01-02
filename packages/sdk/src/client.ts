@@ -27,6 +27,7 @@ import {
   SUPPORTED_AAP_VERSIONS,
 } from "@agentagora/protocol";
 import { writeEvent } from "./_internal/audit-events.js";
+import { isFresh } from "./_internal/freshness.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
 import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashEvent, hashResult } from "./audit.js";
 import { HttpRegistry, type ResolvedAgent } from "./cloud.js";
@@ -299,18 +300,13 @@ export class AgentAgoraClient {
       for (const extension of extensions) await extension.beforeSend?.(ctx);
 
       // Build, sign, send the request.
-      const extended = Object.keys(extraParams).length > 0;
       const request: RpcRequestEnvelope = {
         jsonrpc: "2.0",
         id: requestId,
         method: Methods.Invoke,
         params: { ...extraParams, capability: capabilityName, input },
         aap: {
-          // Emit the lowest wire version the message needs: plain invokes
-          // stay "0.1" so unupgraded peers (whose validators pin the version
-          // literal) keep accepting our traffic; a request that carries
-          // extension members is stamped with the current version.
-          version: extended ? AAP_VERSION : "0.1",
+          version: AAP_VERSION,
           conversation_id: conversationId,
           timestamp: makeTimestamp(),
           nonce: makeId(),
@@ -324,6 +320,8 @@ export class AgentAgoraClient {
 
       unanswered = requestHash;
       const response = await transport.send(request).catch(rethrowAsAAPError);
+      // The receipt is dated against the moment the response arrived (§7.5).
+      const receivedAtMs = Date.now();
 
       // Verify the responder's signature.
       const responderKey = await resolver.resolvePublicKey(aid).catch(rethrowAsAAPError);
@@ -380,6 +378,7 @@ export class AgentAgoraClient {
           responderKey,
           conversationId,
           requestHash,
+          receivedAtMs,
           outcome: ["error_code", wireErr.code],
         });
         if (problem) {
@@ -391,7 +390,7 @@ export class AgentAgoraClient {
         status = ConversationStatuses.Archived;
         // The responder's signed completed event is the initiator's only
         // evidence of the exchange, so a result without one is not accepted.
-        const resultHash = hashResult(result);
+        const resultHash = hashResult(result, request.aap.nonce);
         if (sent === undefined) {
           throw new AAPError(
             ErrorCodes.Unauthorized,
@@ -404,6 +403,7 @@ export class AgentAgoraClient {
           responderKey,
           conversationId,
           requestHash,
+          receivedAtMs,
           outcome: ["result_hash", resultHash],
         });
         if (problem) {
@@ -439,8 +439,9 @@ export class AgentAgoraClient {
         snapshotError
           ? {
               status,
-              error: snapshotError,
-              // What was refused, and the responder's record of refusing it.
+              // What was refused, and the responder's record of refusing it,
+              // which states the error code. The error message and data stay
+              // out of the chain: they can carry internal detail (§7.4).
               request_hash: requestHash,
               receipt_hash: hashEvent(receipt),
             }
@@ -672,6 +673,8 @@ async function checkReceipt(
     responderKey: Uint8Array;
     conversationId: string;
     requestHash: string;
+    /** When the response arrived, in ms since the epoch. */
+    receivedAtMs: number;
     /** The `data` field that states the outcome, and the value it must have. */
     outcome: [field: "result_hash" | "error_code", value: unknown];
   },
@@ -686,6 +689,11 @@ async function checkReceipt(
   // The record must state the outcome: two absent values do not "match".
   if (value === undefined || value === null || receipt.data[field] !== value) {
     return `${field} does not match`;
+  }
+  // A receipt dated outside the window around its arrival could have been
+  // written for another moment, such as before a key was revoked (§7.5).
+  if (!isFresh(receipt.timestamp, expected.receivedAtMs)) {
+    return "timestamp is outside the window around the response's arrival";
   }
   const signed = await verifyAuditEvent(receipt, expected.responderKey);
   return signed ? undefined : "signature does not verify";

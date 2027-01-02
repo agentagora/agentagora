@@ -48,13 +48,41 @@ export function hashEnvelope(envelope: RpcRequestEnvelope | RpcResponseEnvelope)
 }
 
 /**
- * Digest of a result value: SHA-256 over its RFC 8785 bytes. Recorded as
- * `result_hash`. It covers the value only, not the envelope that carried it,
- * so a record can be checked against a result without the transport message.
- * An absent result (`undefined`, which JSON cannot carry) is hashed as `null`.
+ * SHA-256 over the RFC 8785 bytes of any JSON value, as `sha256:<hex>`.
+ * Plain JCS: unlike a signed envelope, the value may hold any JSON number.
  */
-export function hashResult(result: unknown): string {
-  return `sha256:${toHex(sha256(canonicalizeJson(result === undefined ? null : result)))}`;
+export function hashJson(value: unknown): string {
+  return `sha256:${toHex(sha256(canonicalizeJson(value)))}`;
+}
+
+/**
+ * The salt of a result digest: SHA-256 of the UTF-8 bytes of `aap.result:`
+ * followed by the request's nonce, as `sha256:<hex>` (v0.3 draft §7.3). A
+ * party that proves a result later discloses this salt, never the nonce,
+ * which would let the recipient test guesses of the input.
+ */
+export function resultSalt(nonce: string): string {
+  return `sha256:${toHex(sha256(new TextEncoder().encode(`aap.result:${nonce}`)))}`;
+}
+
+/**
+ * Digest of a result value, recorded as `result_hash`: SHA-256 over the
+ * RFC 8785 bytes of `{ salt, result }`, with the salt derived from the
+ * request's nonce (v0.3 draft §7.3). It covers the value only, not the
+ * envelope that carried it, so a record can be checked against a result and
+ * its salt without the transport message. Without the salt, a guessed short
+ * result cannot be confirmed, and equal results of different calls have
+ * different digests. An absent result (`undefined`, which JSON cannot carry)
+ * is hashed as `null`.
+ *
+ * Pass the request's `nonce`, or `{ salt }` when only the salt was disclosed.
+ */
+export function hashResult(result: unknown, key: string | { salt: string }): string {
+  const salt = typeof key === "string" ? resultSalt(key) : key.salt;
+  if (!/^sha256:[0-9a-f]{64}$/.test(salt)) {
+    throw new Error("hashResult: a salt is sha256:<64 lowercase hex digits>");
+  }
+  return hashJson({ salt, result: result === undefined ? null : result });
 }
 
 function toHex(bytes: Uint8Array): string {

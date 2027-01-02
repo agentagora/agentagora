@@ -193,7 +193,7 @@ describe("AP2 mandate carriage end-to-end", () => {
     ).rejects.toBeInstanceOf(InputInvalidError);
   });
 
-  it("emits wire version 0.1 for mandate-free calls, 0.2 with mandates", async () => {
+  it("emits wire version 0.3 with and without mandates", async () => {
     const { aliceClient, bobAgent, transport } = await makeTwoAgentRig();
     const seen: RpcRequestEnvelope[] = [];
     const origSend = transport.send.bind(transport);
@@ -210,8 +210,8 @@ describe("AP2 mandate carriage end-to-end", () => {
       { mandates: { [Ap2.MandateKeys.Intent]: intentMandate } },
     );
 
-    expect(seen[0]?.aap.version).toBe("0.1");
-    expect(seen[1]?.aap.version).toBe("0.2");
+    expect(seen[0]?.aap.version).toBe("0.3");
+    expect(seen[1]?.aap.version).toBe("0.3");
   });
 
   it("leaves audit data untouched when no mandates are carried (back-compat)", async () => {

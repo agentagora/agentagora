@@ -97,7 +97,11 @@ describe("audit trail — failed call", () => {
       (e) => e.type === AuditEventTypes.ConversationArchived,
     );
     expect(archived?.data.status).toBe(ConversationStatuses.Cancelled);
-    expect((archived?.data.error as { message: string }).message).toMatch(/intentional/);
+    // The chain keeps no error text (v0.3 draft §7.4). The code is in the
+    // responder's receipt, which `receipt_hash` names.
+    expect(archived?.data.error).toBeUndefined();
+    expect(archived?.data.receipt_hash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(JSON.stringify(archived?.data)).not.toMatch(/intentional/);
   });
 });
 

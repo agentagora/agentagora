@@ -612,7 +612,7 @@ Given a receipt and both parties' public keys, a third party can check the follo
 2. Given the request, that its hash equals `request_hash`, and that the request's own signature is the initiator's.
 3. Given a result and its salt, that their hash equals `result_hash`.
 
-**What a record holds in clear.** An event holds its type, both AIDs, the `conversation_id`, the timestamp, the capability name, digests and, after a failure, the numeric `error_code` (§7.4). It holds no input, no result and no error message (the reference initiator still stores an error object, §14). A digest discloses nothing without the payload and its secret, the nonce or the salt (§7.3). The capability name and the error code are in clear, because a record that states what was called and how it failed is the point of a receipt. Anyone who reads a chain also learns which agents called which and with what capability, from `from` in started events and `responder` in the initiator's events; when, to the millisecond, which lets both parties' logs be matched by time; how many calls a conversation held, and that calls which share a `conversation_id` belong together; and from the error code, whether a call was refused for scope (-32002) or for its input (-32004). The `error_code` of a tool record is the MCP server's and means what that server meant. Single-party records hold a called origin and path, an HTTP status, a caller's account identifier, or a tool name and the MCP server it was called on (§7.9).
+**What a record holds in clear.** An event holds its type, both AIDs, the `conversation_id`, the timestamp, the capability name, digests and, after a failure, the numeric `error_code` (§7.4). It holds no input, no result and no error message. A digest discloses nothing without the payload and its secret, the nonce or the salt (§7.3). The capability name and the error code are in clear, because a record that states what was called and how it failed is the point of a receipt. Anyone who reads a chain also learns which agents called which and with what capability, from `from` in started events and `responder` in the initiator's events; when, to the millisecond, which lets both parties' logs be matched by time; how many calls a conversation held, and that calls which share a `conversation_id` belong together; and from the error code, whether a call was refused for scope (-32002) or for its input (-32004). The `error_code` of a tool record is the MCP server's and means what that server meant. Single-party records hold a called origin and path, an HTTP status, a caller's account identifier, or a tool name and the MCP server it was called on (§7.9).
 
 **Partial disclosure.** A party can hand over one event without the rest of its chain: a receipt is checked on its own (§7.5), and with an inclusion proof it is also checked against the log (§7.8). A third party that checks `request_hash` needs the whole signed request, input included, and one that checks `result_hash` needs the whole result and its salt. AAP defines no way to disclose part of an input or a result.
 
@@ -944,7 +944,7 @@ Added:
 
 | Draft | Reference implementation today |
 |---|---|
-| Wire version `0.3`, reject others with -32009 (§9) | Emits `0.1`, or `0.2` when mandates are carried. The agent accepts both, echoes the request's version, and refuses any other with -32009. The code is defined in the SDK and not in `@agentagora/protocol` |
+| Error code -32009 (§6.2, §9) | Defined in the SDK and not in `@agentagora/protocol`. The SDK emits and accepts only `0.3`, as required |
 | A2A binding (§6.3) | Not implemented. One feasibility script outside the repository |
 | Signed Agent Card, `agent_card` record (§4.4, §5.1) | Not implemented. The registry accepts and serves manifests only |
 | Agent conformance is testable (§10) | The compliance suite tests only a registry, and its README still describes a badge |
@@ -956,17 +956,16 @@ Added:
 | `aap.record_hash` in every certificate, lifetime at most 24 hours (§3.2) | Not implemented. Certificates carry no record digest. They last one hour. The lifetime is configurable in code, without a cap. The resolver does not check `iat` or the 24-hour cap |
 | Registry key rotation through the key set (§3.2) | The registry signs with one key and serves one key. The resolver selects the key by `kid`, fetches the set again once on an unknown `kid`, takes the first matching key without refusing duplicate `kid`s, and caches the set for five minutes by default |
 | Agent key rotation, key history, revocation (§3.3) | Not implemented. The registry pins the key on first publish and refuses a publish under any other key. A row with an empty pin is reset by the operator, outside the protocol. There is no rotation statement, no revocation endpoint, no `aap.previous_keys`, no re-resolve after a failed check, and no key choice by timestamp |
-| Initiator records hold no error text (§7.4, §8) | `aap.conversation.archived` after a failure stores the whole error object |
 | `aap.feedback.recorded` is outside the core (§7.4) | The client can write feedback events |
 | A record always has a signed manifest (§5.1) | Rows published before the signature was stored are served without one. Without a configured issuer the registry serves a placeholder certificate |
 | Event hash covers `alg`, `key_id`, `value` of the signature only (§7.1) | True in the SDK. The registry's event verification keeps extra members of `signature` |
 | Unknown event types still have signature and chain position checked (§7.4) | `AuditLog.verifyChain` checks links only |
 | Output validation, rate limiting, `pii_handling` (§8) | Not implemented in the SDK |
-| `result_hash` over `{ salt, result }` (§7.3) | `hashResult` hashes the bare result. The SDK's nonce is 12 random bytes in base64url, as required. The responder does not check its format and keeps nonces in clear in its store. Neither side keeps the request or its nonce, so neither can prove a digest later |
+| A party can prove a digest later (§7.3) | The SDK salts `result_hash`, checks the nonce format and keeps only nonce digests in its store, as required. Neither side keeps the request, its nonce or the salt, so neither can prove a digest later |
 | Retention fields have no default, a deleted event leaves a placeholder (§4.2, §7.2) | The manifest schema defaults `data_retention_days` to 7 and drops `record_retention_days` from the parsed manifest, though the signed bytes keep it. Nothing deletes events or writes placeholders |
 | `aap.acknowledge` (§7.5) | Not implemented. The client writes `aap.acknowledged` in its own chain and sends it nowhere. The agent refuses the method as unknown |
 | Single-party records, MCP tool records (§7.9) | Not implemented |
-| Anchoring, the receipt timestamp check (§7.5, §7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads. The initiator does not check the receipt's `timestamp` |
+| Anchoring (§7.8) | Not implemented. No log, no heads endpoint, no inclusion proofs, and the compliance suite does not test heads |
 
 ---
 

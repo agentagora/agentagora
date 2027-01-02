@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AAP_VERSION } from "../src/constants.js";
-import { RpcRequestEnvelopeSchema } from "../src/envelope.js";
+import { NonceSchema, RpcRequestEnvelopeSchema } from "../src/envelope.js";
 
 const validEnvelope = {
   jsonrpc: "2.0" as const,
@@ -11,7 +11,7 @@ const validEnvelope = {
     version: AAP_VERSION,
     conversation_id: "conv_01HX",
     timestamp: "2026-04-30T12:34:56.789Z",
-    nonce: "abc123",
+    nonce: "q7Xb2LwP0sVd9KcA",
     from: "aid:agentagora:alice/orchestrator",
     to: "aid:agentagora:bob/code-review",
     signature: {
@@ -66,5 +66,33 @@ describe("RpcRequestEnvelopeSchema", () => {
     const { conversation_id: _omit, ...aapWithout } = validEnvelope.aap;
     const r = RpcRequestEnvelopeSchema.safeParse({ ...validEnvelope, aap: aapWithout });
     expect(r.success).toBe(false);
+  });
+});
+
+describe("NonceSchema", () => {
+  const b64u = (n: number) => "A".repeat(n);
+  it("accepts every length that 12 to 64 bytes encode to", () => {
+    for (let bytes = 12; bytes <= 64; bytes++) {
+      const length = Math.ceil((bytes * 4) / 3);
+      expect(NonceSchema.safeParse(b64u(length)).success, `${bytes} bytes`).toBe(true);
+    }
+  });
+  it("refuses shorter, longer, impossible, padded and non-base64url values", () => {
+    for (const value of [
+      b64u(15),
+      b64u(87),
+      b64u(17),
+      b64u(85),
+      `${b64u(16)}==`,
+      "nonce+0000000001",
+      "nonce/0000000001",
+      // Unused bits set in the last character: no strict decoder takes these.
+      `${b64u(17)}B`,
+      `${b64u(18)}B`,
+      `${b64u(85)}B`,
+      "",
+    ]) {
+      expect(NonceSchema.safeParse(value).success, value).toBe(false);
+    }
   });
 });

@@ -37,7 +37,12 @@ import {
 } from "@agentagora/protocol";
 import type { z } from "zod";
 import { writeEvent } from "./_internal/audit-events.js";
+import {
+  TIMESTAMP_FUTURE_TOLERANCE_MS,
+  TIMESTAMP_PAST_TOLERANCE_MS,
+} from "./_internal/freshness.js";
 import { makeId, makeTimestamp } from "./_internal/ids.js";
+import { nonceKey } from "./_internal/nonce-key.js";
 import { AuditLog, INVOCATION_FAILED, hashEnvelope, hashResult } from "./audit.js";
 import { canonicalizeForSigning } from "./canonical.js";
 import { AAPError, VERSION_UNSUPPORTED } from "./errors.js";
@@ -168,10 +173,6 @@ const noOpTransport: Transport = {
   },
 };
 
-/** Per AAP-spec §11.1 — receivers MUST reject envelopes outside this window. */
-const TIMESTAMP_PAST_TOLERANCE_MS = 5 * 60_000; // 5 minutes
-const TIMESTAMP_FUTURE_TOLERANCE_MS = 30_000; // 30 seconds
-
 /**
  * Replay-protection contract — receivers consult the tracker for
  * each inbound envelope. Returns true on first sighting, false on
@@ -182,16 +183,18 @@ export interface NonceTracker {
   check(envelope: RpcRequestEnvelope, nowMs: number): Promise<boolean>;
 }
 
-/** Per AAP-spec §11.1 — nonce uniqueness is enforced per (conversation_id, from).
+/** Nonce uniqueness is enforced per (conversation_id, from) (v0.3 draft §6.1).
  *  An entry is kept for as long as the request it came from could still pass
  *  the timestamp window: a request dated up to TIMESTAMP_FUTURE_TOLERANCE_MS
- *  ahead stays acceptable for that much longer than the past tolerance. */
+ *  ahead stays acceptable for that much longer than the past tolerance.
+ *  Entries hold a digest of the nonce, never the nonce itself, which is the
+ *  secret behind the request's result salt. */
 export class InMemoryNonceTracker implements NonceTracker {
   private seen = new Map<string, number>();
 
   async check(envelope: RpcRequestEnvelope, nowMs: number): Promise<boolean> {
     this.prune(nowMs);
-    const key = `${envelope.aap.conversation_id}\x00${envelope.aap.from}\x00${envelope.aap.nonce}`;
+    const key = nonceKey(envelope);
     if (this.seen.has(key)) return false;
     this.seen.set(key, nowMs);
     return true;
@@ -382,8 +385,8 @@ class AgentImpl implements Agent {
       });
     }
 
-    // 0b. Envelope format: timestamp and AID syntax, non-empty nonce and
-    //     conversation id, JSON-RPC id, signature algorithm. Only the verdict
+    // 0b. Envelope format: timestamp and AID syntax, the nonce format of
+    //     §6.1 (`NonceSchema`), a non-empty conversation id, JSON-RPC id, signature algorithm. Only the verdict
     //     is used. The signature and the request digest cover the envelope as
     //     it was sent, not the parsed copy.
     const format = RpcRequestEnvelopeSchema.safeParse(envelope);
@@ -396,7 +399,7 @@ class AgentImpl implements Agent {
       );
     }
 
-    // 0c. Timestamp window enforcement (spec §11.1).
+    // 0c. Timestamp window enforcement (v0.3 draft §6.1).
     const nowMs = Date.now();
     const tsMs = Date.parse(envelope.aap.timestamp);
     if (Number.isNaN(tsMs)) {
@@ -437,7 +440,7 @@ class AgentImpl implements Agent {
       );
     }
 
-    // 1b. Nonce uniqueness enforcement (spec §11.1). After the signature
+    // 1b. Nonce uniqueness enforcement (v0.3 draft §6.1). After the signature
     //     check, so only a request from a known sender can add to the nonce
     //     store; a replay carries a valid signature and is still caught here.
     if (!(await this.nonceTracker.check(envelope, nowMs))) {
@@ -594,7 +597,7 @@ class AgentImpl implements Agent {
     let resultHash: string;
     try {
       canonicalizeForSigning({ result: outputResult.data });
-      resultHash = hashResult(outputResult.data);
+      resultHash = hashResult(outputResult.data, envelope.aap.nonce);
     } catch (e) {
       return await fail(
         ErrorCodes.Internal,
@@ -616,12 +619,10 @@ class AgentImpl implements Agent {
       },
     });
 
-    // 7. Build & sign success response. Echo the requester's wire version so
-    //    a v0.1 peer never receives an envelope its validators reject.
-    //    The completed event travels back as `aap.receipt`: a statement signed
-    //    by this agent, holding digests only, that the initiator can keep and
-    //    show to a third party. It is not in AAP v0.2.1; a peer that does not
-    //    know the field ignores it. See docs/invocation-records.md.
+    // 7. Build & sign success response. The completed event travels back as
+    //    `aap.receipt` (v0.3 draft §7.5): a statement signed by this agent,
+    //    holding digests only, that the initiator can keep and show to a third
+    //    party.
     const response: RpcSuccessResponseEnvelope & { aap: { receipt: AuditEvent } } = {
       jsonrpc: "2.0",
       id: envelope.id,
@@ -668,8 +669,8 @@ class AgentImpl implements Agent {
       id: typeof request.id === "string" || Number.isInteger(request.id) ? request.id : null,
       error: detail ? { code, message, data: detail } : { code, message },
       aap: {
-        // Echo the requester's wire version (v0.1 peers reject "0.2"), but
-        // never claim one this SDK does not implement.
+        // Echo the requester's wire version, but never claim one this SDK
+        // does not implement.
         version: isSupportedVersion(request.aap.version)
           ? request.aap.version
           : SUPPORTED_AAP_VERSIONS[0],

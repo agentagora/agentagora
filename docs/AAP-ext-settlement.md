@@ -118,7 +118,7 @@ The initiator MAY put the mandates in `params.mandates`, next to the core member
 }
 ```
 
-Each key is optional. The mandates are part of the signed envelope, so the request signature covers them. A request that carries `mandates` is stamped with wire version `0.2` by the reference implementation. A plain request is stamped `0.1`.
+Each key is optional. The mandates are part of the signed envelope, so the request signature covers them. The reference implementation stamps every request, with or without `mandates`, with wire version `0.3`.
 
 ### 4.2 Digests
 

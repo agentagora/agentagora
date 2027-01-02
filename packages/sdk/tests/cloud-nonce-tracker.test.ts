@@ -100,8 +100,10 @@ describe("CloudNonceTracker", () => {
       ttl_seconds: number;
     };
     expect(body.ttl_seconds).toBe(1200);
-    expect(body.key).toContain("n42");
-    expect(body.key).toContain("convo-99");
+    // A digest of conversation, sender and nonce: never the nonce itself,
+    // which is the secret behind the request's result salt.
+    expect(body.key).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.key).not.toContain("n42");
   });
 
   it("falls back to the inner tracker on a 5xx response", async () => {

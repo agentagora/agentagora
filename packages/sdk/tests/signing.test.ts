@@ -13,7 +13,7 @@ function makeEnvelope(): RpcRequestEnvelope {
       version: AAP_VERSION,
       conversation_id: "conv_01",
       timestamp: "2026-04-30T12:34:56.789Z",
-      nonce: "abc123",
+      nonce: "q7Xb2LwP0sVd9KcA",
       from: "aid:agentagora:alice/orchestrator" as never,
       to: "aid:agentagora:bob/code-review" as never,
       signature: { alg: "EdDSA", key_id: "", value: "" },

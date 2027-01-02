@@ -35,6 +35,7 @@ describe("@agentagora/protocol public API surface", () => {
         "ManifestMetadataSchema",
         "ManifestSchema",
         "Methods",
+        "NonceSchema",
         "PrivacySchema",
         "RpcErrorResponseEnvelopeSchema",
         "RpcErrorSchema",

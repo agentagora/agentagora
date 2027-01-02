@@ -9,18 +9,19 @@
  * `docs/AAP-ext-settlement.md` §5.
  */
 
-import { type CallExtension, ErrorCodes, type InvokeExtension, hashResult } from "@agentagora/sdk";
+import { type CallExtension, ErrorCodes, type InvokeExtension, hashJson } from "@agentagora/sdk";
 import { type MandatesBlock, MandatesBlockSchema } from "./ap2-schemas.js";
 import { Ap2, MANDATES_PARAM } from "./constants.js";
 
 /**
- * SHA-256 over the RFC 8785 form of a mandate, as `sha256:<hex>`. The same
- * digest as the SDK's `hashResult`: plain JCS without the AAP rule against
- * non-integer numbers, because a mandate is a third-party payload whose
- * untyped fields may hold any JSON number.
+ * SHA-256 over the RFC 8785 form of a mandate, as `sha256:<hex>`, with the
+ * SDK's `hashJson`: plain JCS without the AAP rule against non-integer
+ * numbers, because a mandate is a third-party payload whose untyped fields
+ * may hold any JSON number. Not salted: both parties hold the mandate, and
+ * the digest names a payment authorization, not a secret.
  */
 export function hashMandate(mandate: unknown): string {
-  return hashResult(mandate);
+  return hashJson(mandate);
 }
 
 /**
@@ -41,8 +42,7 @@ export function mandateHashes(mandates: MandatesBlock | undefined): Record<strin
 
 /**
  * Initiator side: carry `mandates` in the request and record their digests
- * in `aap.conversation.opened`. The request is then stamped with the
- * current wire version instead of "0.1".
+ * in `aap.conversation.opened`.
  */
 export function carryMandates(mandates: MandatesBlock): CallExtension {
   const hashes = mandateHashes(mandates);

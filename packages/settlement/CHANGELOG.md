@@ -6,6 +6,10 @@ All notable changes to the settlement extension are recorded here. Format: [Keep
 
 ## [Unreleased]
 
+### Changed
+
+- `hashMandate` uses the SDK's `hashJson`: the same unsalted digest as before. Mandate requests are stamped `0.3` like any other, since the SDK now speaks only that version.
+
 ### Added
 
 - First version. Settlement leaves the AAP core ([issue 28](https://github.com/agentagora/agentagora/issues/28), decision A1), and this package takes what `@agentagora/sdk` and `@agentagora/protocol` held:

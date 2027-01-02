@@ -22,6 +22,7 @@ import { z } from "zod";
 import {
   type Agent,
   InMemoryRegistry,
+  b64uEncode,
   capability,
   createAgent,
   generatePrivateKey,
@@ -84,7 +85,7 @@ async function makeRequest(
       version: AAP_VERSION,
       conversation_id: options.conversationId ?? "conv_test",
       timestamp: options.timestamp ?? new Date().toISOString(),
-      nonce: options.nonce ?? `nonce_${Math.random().toString(36).slice(2)}`,
+      nonce: options.nonce ?? b64uEncode(crypto.getRandomValues(new Uint8Array(12))),
       from: r.aliceAid as AidString,
       to: r.agent.aid as AidString,
       signature: { alg: "EdDSA", key_id: r.aliceKeyId, value: "" },
@@ -168,7 +169,7 @@ describe("replay protection — nonce uniqueness", () => {
 
   it("rejects a second envelope with the same (conv_id, from, nonce)", async () => {
     const r = await rig();
-    const env = await makeRequest(r, { conversationId: "conv_a", nonce: "n1" });
+    const env = await makeRequest(r, { conversationId: "conv_a", nonce: "nonce_0000000001" });
     const first = await r.agent.handle(env);
     expect(isError(first)).toBe(false);
 
@@ -183,8 +184,8 @@ describe("replay protection — nonce uniqueness", () => {
 
   it("allows the same nonce in a different conversation_id", async () => {
     const r = await rig();
-    const a = await makeRequest(r, { conversationId: "conv_a", nonce: "shared" });
-    const b = await makeRequest(r, { conversationId: "conv_b", nonce: "shared" });
+    const a = await makeRequest(r, { conversationId: "conv_a", nonce: "nonce_shared_000" });
+    const b = await makeRequest(r, { conversationId: "conv_b", nonce: "nonce_shared_000" });
     expect(isError(await r.agent.handle(a))).toBe(false);
     expect(isError(await r.agent.handle(b))).toBe(false);
   });

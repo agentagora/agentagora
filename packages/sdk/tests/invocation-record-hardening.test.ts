@@ -44,7 +44,7 @@ async function request(
       version: AAP_VERSION,
       conversation_id: `conv_${counter}`,
       timestamp: new Date().toISOString(),
-      nonce: `nonce_${counter}`,
+      nonce: `nonce_${String(counter).padStart(10, "0")}`,
       from: rig.aliceAid,
       to: rig.bobAgent.aid,
       signature: { alg: "EdDSA", key_id: rig.aliceKeyId, value: "" },
@@ -70,6 +70,17 @@ describe("replay window", () => {
     // after it first arrived, so its nonce must still be known then.
     expect(await tracker.check(envelope, t0 + 5 * 60_000 + 1_000)).toBe(false);
     expect(await tracker.check(envelope, t0 + 5 * 60_000 + 29_000)).toBe(false);
+  });
+
+  it("keeps a digest of the nonce, never the nonce itself", async () => {
+    const tracker = new InMemoryNonceTracker();
+    const nonce = "q7Xb2LwP0sVd9KcA";
+    const envelope = { aap: { conversation_id: "c", from: "a", nonce } } as RpcRequestEnvelope;
+    await tracker.check(envelope, Date.now());
+    const keys = [...(tracker as unknown as { seen: Map<string, number> }).seen.keys()];
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(/^[0-9a-f]{64}$/);
+    expect(keys[0]).not.toContain(nonce);
   });
 
   it("a request that fails the signature check does not use up the nonce", async () => {
@@ -177,8 +188,10 @@ describe("one record per authenticated request", () => {
     });
     const conv = await rig.aliceClient.callRich(rig.bobAgent.aid, "fire", {});
     expect(conv.result).toBeUndefined();
-    expect(conv.receipt?.data.result_hash).toBe(hashResult(null));
-    expect(hashResult(undefined)).toBe(hashResult(null));
+    const envelope = await request(rig, { capability: "fire", input: {} });
+    const response = (await rig.bobAgent.handle(envelope)) as WithReceipt;
+    expect(response.aap.receipt?.data.result_hash).toBe(hashResult(null, envelope.aap.nonce));
+    expect(hashResult(undefined, envelope.aap.nonce)).toBe(hashResult(null, envelope.aap.nonce));
   });
 
   it.each([["constructor"], ["__proto__"], ["toString"], [["ping"]], [7]])(
@@ -285,7 +298,7 @@ describe("receipt checks", () => {
   });
 
   it.each([
-    ["an unknown version", { version: "0.3" }, -32009, /unsupported AAP version/],
+    ["an unknown version", { version: "0.4" }, -32009, /unsupported AAP version/],
     ["an empty nonce", { nonce: "" }, -32001, /invalid response envelope aap\.nonce/],
     ["a loose timestamp", { timestamp: "2026-12-21" }, -32001, /envelope aap\.timestamp/],
   ])("rejects a response with %s", async (_label, aap, code, message) => {
@@ -398,11 +411,11 @@ describe("receipt checks", () => {
   it("does not present its own versions as the responder's", async () => {
     const rig = await makeTwoAgentRig();
     const client = clientWith(rig, (response) => {
-      (response.aap as { version: string }).version = "0.3";
+      (response.aap as { version: string }).version = "0.4";
     });
     await expect(
       client.callRich(rig.bobAgent.aid, "ping", { message: "hi" }),
-    ).rejects.toMatchObject({ data: { response_version: "0.3", accepted: ["0.1", "0.2"] } });
+    ).rejects.toMatchObject({ data: { response_version: "0.4", accepted: ["0.3"] } });
   });
 
   it("does not take a provoked refusal for the outcome of a call that ran", async () => {

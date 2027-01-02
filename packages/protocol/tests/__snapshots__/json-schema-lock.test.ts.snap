@@ -17,7 +17,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > AapEnvelopeMetaSchem
           "type": "string",
         },
         "nonce": {
-          "minLength": 1,
+          "pattern": "^(?:(?:[A-Za-z0-9_-]{4}){4,20}(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048])?|(?:[A-Za-z0-9_-]{4}){21}(?:[A-Za-z0-9_-][AQgw])?)$",
           "type": "string",
         },
         "signature": {
@@ -51,8 +51,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > AapEnvelopeMetaSchem
         },
         "version": {
           "enum": [
-            "0.1",
-            "0.2",
+            "0.3",
           ],
           "type": "string",
         },
@@ -489,7 +488,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcErrorResponseEnve
               "type": "string",
             },
             "nonce": {
-              "minLength": 1,
+              "pattern": "^(?:(?:[A-Za-z0-9_-]{4}){4,20}(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048])?|(?:[A-Za-z0-9_-]{4}){21}(?:[A-Za-z0-9_-][AQgw])?)$",
               "type": "string",
             },
             "signature": {
@@ -523,8 +522,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcErrorResponseEnve
             },
             "version": {
               "enum": [
-                "0.1",
-                "0.2",
+                "0.3",
               ],
               "type": "string",
             },
@@ -639,7 +637,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcRequestEnvelopeSc
               "type": "string",
             },
             "nonce": {
-              "minLength": 1,
+              "pattern": "^(?:(?:[A-Za-z0-9_-]{4}){4,20}(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048])?|(?:[A-Za-z0-9_-]{4}){21}(?:[A-Za-z0-9_-][AQgw])?)$",
               "type": "string",
             },
             "signature": {
@@ -673,8 +671,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcRequestEnvelopeSc
             },
             "version": {
               "enum": [
-                "0.1",
-                "0.2",
+                "0.3",
               ],
               "type": "string",
             },
@@ -747,7 +744,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcResponseEnvelopeS
                   "type": "string",
                 },
                 "nonce": {
-                  "minLength": 1,
+                  "pattern": "^(?:(?:[A-Za-z0-9_-]{4}){4,20}(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048])?|(?:[A-Za-z0-9_-]{4}){21}(?:[A-Za-z0-9_-][AQgw])?)$",
                   "type": "string",
                 },
                 "signature": {
@@ -781,8 +778,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcResponseEnvelopeS
                 },
                 "version": {
                   "enum": [
-                    "0.1",
-                    "0.2",
+                    "0.3",
                   ],
                   "type": "string",
                 },
@@ -839,7 +835,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcResponseEnvelopeS
                   "type": "string",
                 },
                 "nonce": {
-                  "minLength": 1,
+                  "pattern": "^(?:(?:[A-Za-z0-9_-]{4}){4,20}(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048])?|(?:[A-Za-z0-9_-]{4}){21}(?:[A-Za-z0-9_-][AQgw])?)$",
                   "type": "string",
                 },
                 "signature": {
@@ -873,8 +869,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcResponseEnvelopeS
                 },
                 "version": {
                   "enum": [
-                    "0.1",
-                    "0.2",
+                    "0.3",
                   ],
                   "type": "string",
                 },
@@ -962,7 +957,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcSuccessResponseEn
               "type": "string",
             },
             "nonce": {
-              "minLength": 1,
+              "pattern": "^(?:(?:[A-Za-z0-9_-]{4}){4,20}(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048])?|(?:[A-Za-z0-9_-]{4}){21}(?:[A-Za-z0-9_-][AQgw])?)$",
               "type": "string",
             },
             "signature": {
@@ -996,8 +991,7 @@ exports[`@agentagora/protocol JSON Schema wire-shape lock > RpcSuccessResponseEn
             },
             "version": {
               "enum": [
-                "0.1",
-                "0.2",
+                "0.3",
               ],
               "type": "string",
             },
