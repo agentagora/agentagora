@@ -53,6 +53,14 @@ export const AuditEventTypes = {
    * compatible.
    */
   FeedbackRecorded: "aap.feedback.recorded",
+  /**
+   * Single-party records (v0.3 draft §7.9): one party's own signed statement
+   * of a call whose other side signs nothing. Never a receipt (§7.5).
+   */
+  OutboundRecorded: "aap.outbound.recorded",
+  InboundRecorded: "aap.inbound.recorded",
+  ToolCalled: "aap.tool.called",
+  ToolServed: "aap.tool.served",
 } as const;
 
 export type AuditEventType = (typeof AuditEventTypes)[keyof typeof AuditEventTypes];

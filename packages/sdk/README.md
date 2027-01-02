@@ -88,6 +88,7 @@ console.log(bob.getAuditLog(conv.id)?.verifyChain()); // true (Bob's chain)
 | `createAgent` / `capability` / `fetchHandler()` | Implemented |
 | `AgentAgoraClient.call` / `callRich` over `HttpTransport` | Implemented (`aap.invoke` only) |
 | `HttpRegistry`, `publishAgent`, `CloudAuditSink` | Implemented |
+| Single-party records: outbound HTTP and MCP tool calls (`SinglePartyRecorder`, `checkToolServedRecord`) | Implemented (v0.3 draft §7.9). Inbound A2A records are not |
 | Extension points (`CallExtension`, `InvokeExtension`) | Implemented. Used by [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement) |
 | Settlement, payment channels, AP2 mandates | Not in this package: see [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement) |
 
@@ -103,6 +104,28 @@ What this release does not do:
 Known limits of the audit log today: the invocation events bind digests of the request and the result (see [invocation records](https://github.com/agentagora/agentagora/blob/main/docs/invocation-records.md)), and the initiator receives the responder's signed record as a receipt, and a failed call leaves a signed failure record, but the responder gets no acknowledgement back and nothing detects a party dropping a whole conversation from its own log. These are open items in the [v0.3 scope review](https://github.com/agentagora/agentagora/issues/28).
 
 Payment is not part of the AAP core and not part of this package. Escrow, settlement channels and AP2 mandates are in [`@agentagora/settlement`](https://github.com/agentagora/agentagora/tree/main/packages/settlement), which plugs into `CallOptions.extensions` and `AgentOptions.extensions`.
+
+## Recording MCP tool calls
+
+An agent can record an MCP `tools/call` in its own chain whether or not the MCP server implements AAP (v0.3 draft §7.9). Inside a capability handler, the record goes into the chain of the call being served:
+
+```ts
+handler: async (input, context) => {
+  const request = { name: "move_arm", arguments: { joint: input.joint } };
+  // The raw JSON-RPC `result`, as the message carried it (see below).
+  const result = await callToolRaw(request);
+  await context.records.toolCalled({ server: "sim-robot", request, result });
+  return { done: result.isError !== true };
+},
+```
+
+Pass the `result` member of the JSON-RPC response as it arrived, not an object an MCP SDK parsed: a parser may fill in defaults such as `content: []`, and the digest then no longer matches the server's. Await the record before the handler returns; once it has returned, `context.records` refuses to write.
+
+For the Streamable HTTP transport, `toolServerFromUrl(endpoint)` gives the `server` value without the path, which may hold a key.
+
+A server that implements AAP writes `aap.tool.served` with `agent.records.toolServed({ caller, request, result })` and returns the `{ record, request_salt, result_salt }` it gets in the result's `_meta`. The key for it in `_meta` is not assigned yet. A client checks a returned record with `checkToolServedRecord`, and treats it as absent unless that returns `undefined`.
+
+These are single-party records: each is its signer's own statement, and never a receipt.
 
 ## Operational caveats
 

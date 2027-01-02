@@ -8,6 +8,16 @@ The SDK is the canonical reference implementation of AAP for clients (agents cal
 
 ## [Unreleased]
 
+### Added: single-party records (v0.3 draft §7.9)
+
+- `SinglePartyRecorder` signs and chains records of calls whose other side signs nothing: `outbound()` writes `aap.outbound.recorded` for an HTTP call to a service that does not implement AAP, `toolCalled()` writes `aap.tool.called` for an MCP `tools/call` this agent made, and `toolServed()` writes `aap.tool.served`, in a fresh conversation, for one it served. Each returns `{ record, request_salt, result_salt }`. The salts come from a 32-byte secret drawn per call, which is not kept.
+- `agent.records` writes into the agent's own chains while it is serving (a `RecordWriter`). A capability handler receives a second argument, `InvocationContext`, with `conversationId`, `from` and `records`, whose `outbound()` and `toolCalled()` write into the chain of the call being served until the handler returns.
+- `checkToolServedRecord(returned, expected)` applies the client's acceptance rules to a returned served record: the expected agent, `caller` naming the client, the §7.5 window, the signature and both digests.
+- Digest helpers: `recordSalts`, `hashOutboundRequest`, `hashOutboundResponse`, `hashToolRequest`, `hashToolResult`, and `outboundTarget` and `toolServerFromUrl`, which keep user information, query and fragment out of a record.
+- Not yet: inbound A2A records (`aap.inbound.recorded`). The AAP key for MCP `_meta` is not assigned, so placing the returned object in a result is left to the caller.
+- `requestedUrl(url)` gives the URL an outbound `request_hash` covers: query included, user information and fragment removed. Outbound records and `toolServerFromUrl` take http and https URLs only.
+- **Compat:** a handler declared with one parameter still type-checks, but code that calls a capability's `handler` directly, as a unit test might, now passes a context as the second argument.
+
 ### Changed (breaking): v0.3 wire and records
 
 These follow the [v0.3 working draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md).

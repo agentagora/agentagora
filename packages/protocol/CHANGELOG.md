@@ -12,6 +12,10 @@ The wire-protocol version (`AAP_VERSION` in `src/constants.ts`) and the package'
 
 **`AAP_VERSION` is `"0.3"`.** The wire follows the [v0.3 working draft](https://github.com/agentagora/agentagora/blob/main/docs/AAP-spec-v0.3-draft.md), a breaking revision (§9, §13).
 
+### Added
+
+- `AuditEventTypes.OutboundRecorded`, `InboundRecorded`, `ToolCalled` and `ToolServed`, the single-party record types of §7.9.
+
 ### Changed (breaking)
 
 - `AAP_VERSION` is `"0.3"`, and `SUPPORTED_AAP_VERSIONS` is `["0.3"]`. An envelope in v0.1 or v0.2 no longer validates. A v0.3 result digest is salted, so a v0.2 peer would compute a different one; the draft does not expect an implementation to speak both (§9).

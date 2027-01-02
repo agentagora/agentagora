@@ -1,7 +1,7 @@
 /**
  * @agentagora/sdk — TypeScript SDK for the AgentAgora interop layer.
  *
- * Implements AAP v0.1. See ../../docs/AAP-spec.md for the on-the-wire
+ * Implements the AAP v0.3 draft. See ../../docs/AAP-spec-v0.3-draft.md for the on-the-wire
  * protocol and ../../docs/sdk-api-python.md for conceptual API
  * background (the Python design doc — TS API mirrors it).
  *
@@ -83,9 +83,35 @@ export type {
   AgentOptions,
   CapabilityDefinition,
   CapabilitySLA,
+  ConversationRecords,
+  InvocationContext,
   NonceTracker,
   ServeOptions,
 } from "./agent.js";
+export {
+  SinglePartyRecorder,
+  checkToolServedRecord,
+  hashOutboundRequest,
+  hashOutboundResponse,
+  hashToolRequest,
+  hashToolResult,
+  outboundTarget,
+  recordSalts,
+  requestedUrl,
+  toolServerFromUrl,
+} from "./records.js";
+export type {
+  OutboundCall,
+  RecordSalts,
+  RecordSigner,
+  RecordWriter,
+  SinglePartyRecord,
+  ToolCallRequest,
+  ToolCallResult,
+  ToolCalledCall,
+  ToolCaller,
+  ToolServedCall,
+} from "./records.js";
 export { CloudNonceTracker } from "./cloud-nonce-tracker.js";
 export type { CloudNonceTrackerOptions } from "./cloud-nonce-tracker.js";
 export type { ConversationSnapshot } from "./conversation.js";
