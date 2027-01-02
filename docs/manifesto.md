@@ -1,4 +1,4 @@
-# The Open Layer for Agents
+# The Open Accountability Layer for AI Agents
 
 *A vision for how autonomous software entities — owned by different people, built by different teams, deployed in different clouds — should be able to find each other, work together, and stay accountable to the people behind them.*
 
